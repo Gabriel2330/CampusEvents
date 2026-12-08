@@ -1,36 +1,64 @@
 # Campus Events Management System
 
-CampusEvents is the Campus Events Management System (CEMS) project for COMP2052. It uses ASP.NET Core MVC and Razor views. The current `/Events` page shows a temporary preview of **Student Research Showcase** at the Student Center. `EventsController.Index` passes the title to the view as a string, and an xUnit test checks the returned view result and its model.
+CampusEvents is the Campus Events Management System (CEMS) project for COMP2052. Lesson 02 uses ASP.NET Core MVC, Razor views, and Entity Framework Core with SQL Server to display a public event catalog and individual event details.
 
 ## Project structure
 
 | Path | Contents |
 | --- | --- |
 | `CampusEvents.slnx` | Solution containing the web app and test project |
+| `dotnet-tools.json` | Local manifest for `dotnet-ef` |
 | `src/CampusEvents/` | ASP.NET Core MVC web app, startup configuration, and launch profiles |
 | `src/CampusEvents/Controllers/` | Home and Events controllers |
-| `src/CampusEvents/Models/` | Error view model |
-| `src/CampusEvents/Views/` | Razor views for Home and Events, shared layout, and error view |
+| `src/CampusEvents/Data/` | EF Core context and Development data initializer |
+| `src/CampusEvents/Migrations/` | `InitialCreate` migration and EF Core model snapshot |
+| `src/CampusEvents/Models/` | Event, category, organizer, event status, and error view model |
+| `src/CampusEvents/Views/` | Razor views for Home, the event catalog and details, and shared pages |
 | `src/CampusEvents/wwwroot/` | Static CSS, JavaScript, and favicon |
-| `tests/CampusEvents.Tests/` | xUnit project containing `EventsControllerTests.cs` |
-| `RTM.MD` | SRS traceability and Lesson 01 verification results |
+| `tests/CampusEvents.Tests/` | xUnit controller tests using EF Core InMemory |
+| `RTM.MD` | Historical Lesson 01 evidence and Lesson 02 verification |
 
 ## Requirements
 
-- Git to clone the repository.
+- Git to work with the `lesson-02` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
+- EF Core SQL Server, Design, and InMemory packages and the local `dotnet-ef` tool use version `10.0.13`.
+- A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
 
 ## Run locally
 
-Run these commands in order from a terminal.
+Run the following commands from the root of the local repository in PowerShell.
 
-```sh
-git clone --branch lesson-01 https://github.com/Gabriel2330/CampusEvents.git
-cd CampusEvents
+```powershell
+git switch lesson-02
 dotnet restore CampusEvents.slnx
+dotnet tool restore
+```
+
+Store `ConnectionStrings:DefaultConnection` in User Secrets for the web project. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server name if your local instance differs. The command stores the connection string in your user profile outside the repository.
+
+```powershell
+dotnet user-secrets set 'ConnectionStrings:DefaultConnection' 'Server=localhost\SQLEXPRESS;Database=CampusEventsDb;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project src/CampusEvents/CampusEvents.csproj
+```
+
+Use a database dedicated to this project. Before applying the migration to an existing database, confirm that it belongs to CampusEvents and review its migration history. The `InitialCreate` migration prepares the schema. Apply it before starting the app in Development, where the initializer expects the tables to exist.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext
 dotnet build CampusEvents.slnx
 dotnet test CampusEvents.slnx
 dotnet run --project src/CampusEvents/CampusEvents.csproj --launch-profile http
 ```
 
-Open [http://localhost:5026/Events](http://localhost:5026/Events) to view the event preview. The `http` launch profile configures this local address. Press `Ctrl+C` to stop the app.
+Open [http://localhost:5026/Events](http://localhost:5026/Events) using the `http` launch profile. Press `Ctrl+C` to stop the app.
+
+## Public event pages
+
+The catalog at `/Events` lists events that are published and start after the current local time. It sorts by start time and then by event ID. An empty catalog displays “There are no upcoming published events to display.”
+
+Each event title links to `/Events/Details/{id}`. The details page shows the title, description, category, organizer, location, start, end, and capacity. An unknown ID or an event outside the public catalog returns HTTP 404.
+
+## Development data
+
+On Development startup, the initializer adds the Campus Events Office organizer, the Academic, Social, and Career categories, and five sample events when the corresponding records are missing. It checks event titles within the seed organizer's records and preserves existing rows and dates. Dates are calculated from local time on insertion. The public sample events therefore age out of the catalog as their scheduled dates pass. SQL command logging is enabled in Development.

@@ -1,4 +1,4 @@
-@model string
+@model IReadOnlyList<CampusEvents.Models.Event>
 
 @{
     ViewData["Title"] = "Events";
@@ -6,10 +6,30 @@
 
 <h1>Campus Events</h1>
 
-<p>Explore campus activities and discover where events take place.</p>
-
-<section>
-    <h2>Temporary Event Preview</h2>
-    <p><strong>@Model</strong></p>
-    <p>Student Center</p>
-</section>
+@if (Model.Count == 0)
+{
+    <p class="event-empty">There are no upcoming published events to display.</p>
+}
+else
+{
+    <ul class="event-list">
+        @foreach (var campusEvent in Model)
+        {
+            <li class="event-card">
+                <p class="event-category">@campusEvent.Category.Name</p>
+                <h2><a asp-controller="Events" asp-action="Details" asp-route-id="@campusEvent.Id">@campusEvent.Title</a></h2>
+                <p>@campusEvent.Description</p>
+                <dl class="event-details">
+                    <dt>Starts</dt>
+                    <dd><time datetime="@campusEvent.StartDateTime.ToString("s")">@campusEvent.StartDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+                    <dt>Ends</dt>
+                    <dd><time datetime="@campusEvent.EndDateTime.ToString("s")">@campusEvent.EndDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+                    <dt>Location</dt>
+                    <dd>@campusEvent.Location</dd>
+                    <dt>Capacity</dt>
+                    <dd>@campusEvent.Capacity</dd>
+                </dl>
+            </li>
+        }
+    </ul>
+}

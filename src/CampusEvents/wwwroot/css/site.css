@@ -47,3 +47,58 @@ a {
 .error-heading {
   color: #a51d2d;
 }
+
+.event-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-card,
+.event-empty {
+  padding: 1.25rem;
+  border: 1px solid #d6dfe8;
+  border-radius: 0.75rem;
+  background: #f7faff;
+}
+
+.event-category {
+  margin: 0;
+  color: #075a9c;
+  font-weight: 600;
+}
+
+.event-card h2 {
+  margin-block: 0.25rem 0.5rem;
+}
+
+.event-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin-block-end: 0;
+}
+
+.event-details dt {
+  font-weight: 600;
+}
+
+.event-details dd {
+  margin: 0;
+}
+
+.event-back-link {
+  display: inline-block;
+  margin-block-end: 1rem;
+}
+
+.event-detail {
+  max-width: 48rem;
+}
+
+.event-detail h1 {
+  margin-block: 0 0.5rem;
+}

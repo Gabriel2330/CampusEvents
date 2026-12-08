@@ -1,0 +1,27 @@
+@model CampusEvents.Models.Event
+
+@{
+    ViewData["Title"] = Model.Title;
+}
+
+<a class="event-back-link" asp-controller="Events" asp-action="Index">Back to events</a>
+
+<article class="event-card event-detail">
+    <h1>@Model.Title</h1>
+    <p>@Model.Description</p>
+
+    <dl class="event-details">
+        <dt>Category</dt>
+        <dd>@Model.Category.Name</dd>
+        <dt>Organizer</dt>
+        <dd>@Model.Organizer.DisplayName</dd>
+        <dt>Location</dt>
+        <dd>@Model.Location</dd>
+        <dt>Starts</dt>
+        <dd><time datetime="@Model.StartDateTime.ToString("s")">@Model.StartDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+        <dt>Ends</dt>
+        <dd><time datetime="@Model.EndDateTime.ToString("s")">@Model.EndDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+        <dt>Capacity</dt>
+        <dd>@Model.Capacity</dd>
+    </dl>
+</article>

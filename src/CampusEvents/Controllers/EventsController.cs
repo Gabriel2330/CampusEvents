@@ -1,23 +1,45 @@
+using CampusEvents.Data;
+using CampusEvents.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 
 namespace CampusEvents.Controllers;
 
-public class EventsController : Controller
+public class EventsController(
+    ApplicationDbContext db,
+    TimeProvider timeProvider,
+    ILogger<EventsController> logger) : Controller
 {
-    private readonly ILogger<EventsController> _logger;
-
-    public EventsController(ILogger<EventsController> logger)
+    public async Task<IActionResult> Index(CancellationToken cancellationToken = default)
     {
-        _logger = logger;
+        var query = UpcomingPublishedEvents()
+            .OrderBy(campusEvent => campusEvent.StartDateTime)
+            .ThenBy(campusEvent => campusEvent.Id);
+
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            logger.LogDebug("Upcoming events query:{NewLine}{Sql}", Environment.NewLine, query.ToQueryString());
+        }
+
+        var events = await query.ToListAsync(cancellationToken);
+        return View(events);
     }
 
-    public IActionResult Index()
+    public async Task<IActionResult> Details(int id, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Handling request for the CEMS Events page.");
+        var campusEvent = await UpcomingPublishedEvents()
+            .Include(campusEvent => campusEvent.Organizer)
+            .SingleOrDefaultAsync(campusEvent => campusEvent.Id == id, cancellationToken);
 
-        var featuredEventTitle = "Student Research Showcase";
+        return campusEvent is null ? NotFound() : View(campusEvent);
+    }
 
-        return View(model: featuredEventTitle);
+    private IQueryable<Event> UpcomingPublishedEvents()
+    {
+        var now = timeProvider.GetLocalNow().DateTime;
+        return db.Events
+            .AsNoTracking()
+            .Include(campusEvent => campusEvent.Category)
+            .Where(campusEvent => campusEvent.Status == EventStatus.Published && campusEvent.StartDateTime > now);
     }
 }
