@@ -5,28 +5,22 @@ namespace CampusEvents.Data;
 
 public static class DbInitializer
 {
+    internal const string OrganizerId = "seed-organizer-001";
+    internal const string OrganizerDisplayName = "Campus Events Office";
+
     public static async Task SeedAsync(ApplicationDbContext db, TimeProvider timeProvider)
     {
-        const string organizerId = "seed-organizer-001";
+        const string organizerId = OrganizerId;
         var now = timeProvider.GetLocalNow().DateTime;
 
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        // Serialize Development startup seeding across application instances.
-        await db.Database.ExecuteSqlRawAsync("""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock
-                @Resource = N'CampusEvents.DevelopmentSeed',
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction';
-            IF @result < 0
-                THROW 50000, 'Could not acquire the CampusEvents seed lock.', 1;
-            """);
+        await AcquireSeedLockAsync(db);
 
         var organizer = await db.Users.FindAsync(organizerId);
         if (organizer is null)
         {
-            organizer = new ApplicationUser { Id = organizerId, DisplayName = "Campus Events Office" };
+            organizer = new ApplicationUser { Id = organizerId, DisplayName = OrganizerDisplayName };
             db.Users.Add(organizer);
         }
 
@@ -86,4 +80,14 @@ public static class DbInitializer
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }
+
+    internal static Task AcquireSeedLockAsync(ApplicationDbContext db) => db.Database.ExecuteSqlRawAsync("""
+        DECLARE @result int;
+        EXEC @result = sys.sp_getapplock
+            @Resource = N'CampusEvents.DevelopmentSeed',
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction';
+        IF @result < 0
+            THROW 50000, 'Could not acquire the CampusEvents seed lock.', 1;
+        """);
 }

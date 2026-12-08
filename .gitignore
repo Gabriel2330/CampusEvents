@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# Local copies of .NET User Secrets
+secrets.json
+
 # User-specific files
 *.rsuser
 *.suo
@@ -273,6 +276,7 @@ ServiceFabricBackup/
 *.mdf
 *.ldf
 *.ndf
+*.bak
 
 # Business Intelligence projects
 *.rdl.data

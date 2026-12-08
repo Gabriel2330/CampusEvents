@@ -1,6 +1,6 @@
 # Campus Events Management System
 
-CampusEvents is the Campus Events Management System (CEMS) project for COMP2052. Lesson 02 uses ASP.NET Core MVC, Razor views, and Entity Framework Core with SQL Server to display a public event catalog and individual event details. Lesson 03 adds search, category filtering, and pagination to the catalog.
+CampusEvents is the Campus Events Management System (CEMS) project for COMP2052. Lesson 02 uses ASP.NET Core MVC, Razor views, and Entity Framework Core with SQL Server to display a public event catalog and individual event details. Lesson 03 adds search, category filtering, and pagination to the catalog. Lesson 04 adds ASP.NET Core Identity, account registration and sign-in, and authenticated account actions.
 
 ## Project structure
 
@@ -9,22 +9,24 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `CampusEvents.slnx` | Solution containing the web app and test project |
 | `dotnet-tools.json` | Local manifest for `dotnet-ef` |
 | `src/CampusEvents/` | ASP.NET Core MVC web app, startup configuration, and launch profiles |
-| `src/CampusEvents/Controllers/` | Home and Events controllers |
-| `src/CampusEvents/Data/` | EF Core context and Development data initializer |
-| `src/CampusEvents/Migrations/` | `InitialCreate` migration and EF Core model snapshot |
-| `src/CampusEvents/Models/` | Event, category, organizer, event status, and error view model |
-| `src/CampusEvents/ViewModels/` | Catalog search and pagination data and the invalid page size message |
-| `src/CampusEvents/Views/` | Razor views for Home, the event catalog and details, and shared pages |
+| `src/CampusEvents/Controllers/` | Home, Events, Account, and Participant controllers |
+| `src/CampusEvents/Data/` | EF Core Identity context and Development seeders |
+| `src/CampusEvents/Migrations/` | `InitialCreate`, `AddIdentityAuthentication`, and the EF Core model snapshot |
+| `src/CampusEvents/Models/` | Event, category, application user, role names, event status, and error view model |
+| `src/CampusEvents/ViewModels/` | Catalog search, pagination, request errors, registration, and login |
+| `src/CampusEvents/Views/` | Razor views for Home, Events, Account, Participant, and shared pages |
 | `src/CampusEvents/wwwroot/` | Static CSS, JavaScript, and favicon |
 | `tests/CampusEvents.Tests/` | xUnit controller, HTTP integration, and persistence tests against SQL Server |
 | `docs/lesson-02/` | Exercise write-ups and verification evidence |
-| `RTM.MD` | Lesson 01, 02, and 03 verification evidence |
+| `docs/lesson-03/` | Catalog retrieval, pagination, and regression exercises |
+| `docs/lesson-04/` | Identity migration, seeding, account tests, Edge verification, and User Secrets |
+| `RTM.MD` | Lessons 01 through 04 verification evidence |
 
 ## Requirements
 
-- Git to work with the `lesson-03` branch.
+- Git to work with the `lesson-04` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
-- The EF Core SQL Server and Design packages and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
+- The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
 
 ## Run locally
@@ -32,22 +34,22 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 Run the following commands from the root of the local repository in PowerShell.
 
 ```powershell
-git switch lesson-03
+git switch lesson-04
 dotnet restore CampusEvents.slnx
 dotnet tool restore
 ```
 
-Store `ConnectionStrings:DefaultConnection` in User Secrets for the web project. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server name if your local instance differs. The command stores the connection string in your user profile outside the repository.
+Select a dedicated Lesson 04 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
 
 ```powershell
-dotnet user-secrets set 'ConnectionStrings:DefaultConnection' 'Server=localhost\SQLEXPRESS;Database=CampusEventsDb;Integrated Security=True;Encrypt=True;TrustServerCertificate=True' --project src/CampusEvents/CampusEvents.csproj
+$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson04Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+dotnet user-secrets set 'ConnectionStrings:DefaultConnection' $connection --project src/CampusEvents/CampusEvents.csproj
 ```
 
-Use a database dedicated to this project. Before applying the migration to an existing database, confirm that it belongs to CampusEvents and review its migration history. The `InitialCreate` migration prepares the schema. Apply it before starting the app in Development, where the initializer expects the tables to exist.
+Confirm the selected catalog and review its migration history if it already exists. Apply `InitialCreate` and `AddIdentityAuthentication` before starting in Development. The explicit migration connection targets the selected catalog. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
 
 ```powershell
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext
+dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext --connection $connection -- --environment Testing
 dotnet build CampusEvents.slnx
 dotnet run --project src/CampusEvents/CampusEvents.csproj --launch-profile http
 ```
@@ -97,3 +99,29 @@ On Development startup, the initializer adds the Campus Events Office organizer,
 2. [Diagnose an unstable page boundary](docs/lesson-03/unstable-pagination.md) compares three pages of events with tied start times. The observed page boundaries matched after removing the ID tie-breaker in a temporary copy. The report explains why the order of ties remains unspecified without the ID. Omitting `pageSize` from **Next** caused the request to use the default of 10 and repeat IDs 11–20 from page 1. Restoring the link returned IDs 26–50.
 3. [Add an independent regression boundary](docs/lesson-03/regression-test.md) documents a standalone controller test that asserts 12 total matches, page 2, a default page size of 10, and the exact two returned events. It also records how an unescaped ampersand in **Next** widened the HTTP search from 26 to 52 results, and how restoring URL encoding made the regression test pass.
 4. [Evaluate a pagination alternative](docs/lesson-03/pagination-alternative.md) compares offset and keyset pagination and explains why offset fits the catalog's numbered pages, result ranges, and navigation links. The comparison uses the actual EF Core query and the captured SQL. No performance measurements were taken.
+
+## Lesson 04 — Identity and protected access
+
+- `ApplicationUser` inherits from `IdentityUser` and retains its event relationships. `ApplicationDbContext` uses the EF Core Identity store. Cookie authentication runs after routing and before authorization.
+- In Development, the catalog initializer runs before the Identity seeder. The seeder provisions `Administrator` and `Organizer` using the required User Secrets keys, preserves existing passwords, and retains `seed-organizer-001` and its event relationships. Participant is the base capability of an authenticated user.
+- Register and Login are public. Registration creates an account without an elevated role or automatic sign-in and displays a one-time confirmation after redirecting to Events. Logout requires an authenticated POST. Account POSTs use antiforgery, and successful login honors a local return URL or falls back to Events.
+- Events and published Details remain public. The real application requires authentication for `GET /Participant`, `POST /Account/Logout`, and `GET /Account/AccessDenied`. Participant Area displays the current identity. AccessDenied renders HTTP 403. Administrator and Organizer policy checks use `/__tests/authorization/administrator` and `/__tests/authorization/organizer`, registered only in the test host. The published Edge run received 404 for the administrator probe.
+
+### Lesson 04 evidence
+
+1. [Identity migration and SQL script investigation](docs/lesson-04/identity-migration.md) records an upgrade with preserved users, events, categories, and relationships, plus a fresh migration run. It also explains the generated SQL batch error and the verified batch separation.
+2. [Identity seeding](docs/lesson-04/identity-seeding.md) records account provisioning, repeat runs, legacy conflicts, and preservation of the organizer and existing password hashes.
+3. [Authentication and authorization tests](docs/lesson-04/authentication-tests.md) documents the MVC account flows, test-only role probes, and the return URL regression found and fixed during testing.
+4. [Microsoft Edge verification](docs/lesson-04/browser-verification.md) records the published app's account flows, navigation by identity, responsive checks at 1366 px and 320 px, visible keyboard focus, and Enter submission.
+5. [User Secrets configuration](docs/lesson-04/user-secrets.md) gives the exact keys and records startup with missing, complete, and previously provisioned credentials.
+6. [Trace the trust boundary](docs/lesson-04/trust-boundary.md) diagrams the challenge, login, cookie validation, and server-side authorization. The HTTP tests verify that a forged `X-User-Id` does not authenticate the request.
+7. [Diagnose a rejected account request](docs/lesson-04/rejected-account-request.md) distinguishes MVC field validation from Identity failures. All four rejected requests left the user count unchanged.
+8. [Evaluate session and redirect defenses](docs/lesson-04/session-redirect-defenses.md) records the immediate responses and follow-up checks. An external return URL fell back to Events, and Logout without a token returned 400 while preserving the session.
+9. [Independently test a role transition](docs/lesson-04/role-transition.md) verifies that the existing session remained denied after membership changed. Signing in again granted access to the test-only Organizer probe.
+10. [Review the migration and repository boundary](docs/lesson-04/migration-repository-boundary.md) records an empty-catalog migration and the review of Git, SQL Server, and User Secrets. Ignore rules cover local copies of `secrets.json` and backup files matching `*.bak`.
+
+The final `dotnet build` completed with 0 warnings and 0 errors. `dotnet test` reported **68 passed, 0 failed, and 0 skipped** on isolated SQL Server, with 37 tests inherited from Lesson 03 and 31 cases added in Lesson 04. The final SQL Server catalog query found zero remaining suite databases.
+
+The verified migration path is `dotnet ef database update`. The unmodified non-idempotent SQL script can fail with SQL Server error 207 in `sqlcmd` because it adds `NormalizedUserName` and creates its filtered index in the same batch. A separate batch before `UserNameIndex`, with the required filtered-index session options, succeeded in the isolated verification. [SQL batch investigation](docs/lesson-04/identity-migration.md#generated-sql-batch-and-session-settings)
+
+The full Lesson 04 v4.1.17 handout and original SRS wording were unavailable. The FR, BR, and NFR references in the exercise reports are provisional links to observed evidence. The handout is needed to confirm those mappings, any additional exercises, and any named application actions restricted by role.

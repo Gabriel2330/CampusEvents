@@ -48,6 +48,61 @@ a {
   color: #a51d2d;
 }
 
+.account-form,
+.account-field {
+  display: grid;
+}
+
+.account-form {
+  max-width: 28rem;
+  gap: 1rem;
+}
+
+.account-field {
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.account-field label {
+  font-weight: 600;
+}
+
+.account-field input,
+.account-submit {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #617385;
+  border-radius: 0.375rem;
+  font: inherit;
+}
+
+.account-field input {
+  width: 100%;
+}
+
+.account-submit {
+  justify-self: start;
+  border-color: #075a9c;
+  background: #075a9c;
+  color: #fff;
+  cursor: pointer;
+}
+
+.account-validation {
+  color: #a51d2d;
+}
+
+.validation-summary-valid {
+  display: none;
+}
+
+.site-status {
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 0.25rem solid #075a9c;
+  background: #f0f7ff;
+}
+
 .event-filters {
   display: flex;
   flex-wrap: wrap;

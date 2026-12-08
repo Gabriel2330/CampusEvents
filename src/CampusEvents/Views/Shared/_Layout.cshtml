@@ -18,10 +18,39 @@
                 <li><a asp-area="" asp-controller="Home" asp-action="Index">Home</a></li>
                 <li><a asp-area="" asp-controller="Events" asp-action="Index">Events</a></li>
                 <li><a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <li><a asp-area="" asp-controller="Participant" asp-action="Index">Participant Area</a></li>
+                    <li class="site-identity">
+                        <span>Signed in as @User.Identity.Name</span>
+                        @if (User.IsInRole(RoleNames.Administrator))
+                        {
+                            <span>(Administrator)</span>
+                        }
+                        @if (User.IsInRole(RoleNames.Organizer))
+                        {
+                            <span>(Organizer)</span>
+                        }
+                    </li>
+                    <li>
+                        <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" asp-antiforgery="true">
+                            <button type="submit" class="site-logout">Logout</button>
+                        </form>
+                    </li>
+                }
+                else
+                {
+                    <li><a asp-area="" asp-controller="Account" asp-action="Register">Register</a></li>
+                    <li><a asp-area="" asp-controller="Account" asp-action="Login">Login</a></li>
+                }
             </ul>
         </nav>
     </header>
     <main class="page-width site-content">
+        @if (TempData["SuccessMessage"] is string message)
+        {
+            <p class="site-status" role="status">@message</p>
+        }
         @RenderBody()
     </main>
 

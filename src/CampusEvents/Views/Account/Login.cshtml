@@ -1,0 +1,23 @@
+@model CampusEvents.ViewModels.LoginViewModel
+
+@{
+    ViewData["Title"] = "Login";
+}
+
+<h1>Sign in</h1>
+<form class="account-form" asp-controller="Account" asp-action="Login" method="post" asp-antiforgery="true">
+    <input asp-for="ReturnUrl" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="account-validation" role="alert"></div>
+    <div class="account-field">
+        <label asp-for="Email"></label>
+        <input asp-for="Email" autocomplete="username" required aria-describedby="login-email-error" />
+        <span asp-validation-for="Email" id="login-email-error" class="account-validation"></span>
+    </div>
+    <div class="account-field">
+        <label asp-for="Password"></label>
+        <input asp-for="Password" type="password" autocomplete="current-password" required aria-describedby="login-password-error" />
+        <span asp-validation-for="Password" id="login-password-error" class="account-validation"></span>
+    </div>
+    <button type="submit" class="account-submit">Sign in</button>
+</form>
+<p>Need an account? <a asp-controller="Account" asp-action="Register">Register</a>.</p>

@@ -1,0 +1,33 @@
+@model CampusEvents.ViewModels.RegisterViewModel
+
+@{
+    ViewData["Title"] = "Register";
+}
+
+<h1>Create an account</h1>
+<form class="account-form" asp-controller="Account" asp-action="Register" method="post" asp-antiforgery="true">
+    <div asp-validation-summary="ModelOnly" class="account-validation" role="alert"></div>
+    <div class="account-field">
+        <label asp-for="DisplayName"></label>
+        <input asp-for="DisplayName" autocomplete="nickname" maxlength="100" required aria-describedby="register-name-error" />
+        <span asp-validation-for="DisplayName" id="register-name-error" class="account-validation"></span>
+    </div>
+    <div class="account-field">
+        <label asp-for="Email"></label>
+        <input asp-for="Email" autocomplete="email" required aria-describedby="register-email-error" />
+        <span asp-validation-for="Email" id="register-email-error" class="account-validation"></span>
+    </div>
+    <div class="account-field">
+        <label asp-for="Password"></label>
+        <input asp-for="Password" type="password" autocomplete="new-password" required aria-describedby="register-password-hint register-password-error" />
+        <small id="register-password-hint">Use at least 8 characters, including an uppercase letter, a lowercase letter, and a number.</small>
+        <span asp-validation-for="Password" id="register-password-error" class="account-validation"></span>
+    </div>
+    <div class="account-field">
+        <label asp-for="ConfirmPassword"></label>
+        <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" required aria-describedby="register-confirm-error" />
+        <span asp-validation-for="ConfirmPassword" id="register-confirm-error" class="account-validation"></span>
+    </div>
+    <button type="submit" class="account-submit">Register</button>
+</form>
+<p>Already have an account? <a asp-controller="Account" asp-action="Login">Sign in</a>.</p>
