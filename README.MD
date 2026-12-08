@@ -119,6 +119,7 @@ On Development startup, the initializer adds the Campus Events Office organizer,
 8. [Evaluate session and redirect defenses](docs/lesson-04/session-redirect-defenses.md) records the immediate responses and follow-up checks. An external return URL fell back to Events, and Logout without a token returned 400 while preserving the session.
 9. [Independently test a role transition](docs/lesson-04/role-transition.md) verifies that the existing session remained denied after membership changed. Signing in again granted access to the test-only Organizer probe.
 10. [Review the migration and repository boundary](docs/lesson-04/migration-repository-boundary.md) records an empty-catalog migration and the review of Git, SQL Server, and User Secrets. Ignore rules cover local copies of `secrets.json` and backup files matching `*.bak`.
+11. [Lesson 03 catalog regression on Lesson 04](docs/lesson-04/catalog-regression.md) records an anonymous Edge run against implementation commit `42ad0e4`. The published app returned the expected results for title and location searches, category and combined filters, all four pagination links, and page sizes 10, 25, and 50.
 
 The final `dotnet build` completed with 0 warnings and 0 errors. `dotnet test` reported **68 passed, 0 failed, and 0 skipped** on isolated SQL Server, with 37 tests inherited from Lesson 03 and 31 cases added in Lesson 04. The final SQL Server catalog query found zero remaining suite databases.
 
