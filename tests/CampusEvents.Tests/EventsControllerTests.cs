@@ -215,6 +215,39 @@ public class EventsControllerTests
             };
     }
 
+    [Fact]
+    public async Task Index_UsesDefaultPageSizeWhenPageTwoOmitsPageSize()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
+        var category = new Category { Name = "Academic" };
+        var organizer = new ApplicationUser { Id = "default-size-organizer", DisplayName = "Events Office" };
+        var events = Enumerable.Range(1, 12).Select(day => new Event
+        {
+            Title = $"Workshop {day:D2}",
+            Description = "An event for testing the default page size.",
+            Location = "Campus Library",
+            StartDateTime = LocalNow.AddDays(day),
+            EndDateTime = LocalNow.AddDays(day).AddHours(1),
+            Capacity = 40,
+            Status = EventStatus.Published,
+            CreatedAt = LocalNow.AddDays(-1),
+            Category = category,
+            Organizer = organizer
+        }).ToArray();
+        db.Events.AddRange(events.Reverse());
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var view = Assert.IsType<ViewResult>(await CreateController(db).Index(page: "2"));
+        var model = Assert.IsType<EventSearchViewModel>(view.Model);
+
+        Assert.Equal(12, model.TotalResults);
+        Assert.Equal(2, model.CurrentPage);
+        Assert.Equal(10, model.PageSize);
+        Assert.Equal(new[] { events[10].Id, events[11].Id }, model.Events.Select(campusEvent => campusEvent.Id));
+    }
+
     [Theory]
     [InlineData("?pageSize=1", "1")]
     [InlineData("?pageSize=abc", "abc")]

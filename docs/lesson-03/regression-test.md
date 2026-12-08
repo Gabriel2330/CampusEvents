@@ -24,3 +24,29 @@ This regression matters because the page can return HTTP 200 and look valid whil
 ## Branch verification
 
 `git diff --check` passed. `dotnet build` completed with 0 warnings and 0 errors. `dotnet test` passed all 36 tests with 0 failures and 0 skips. A read-only SQL Server catalog query after the runs found zero databases with the test fixture's `CemsL02Test_` prefix.
+
+## Add an independent regression boundary
+
+The review of the 36 existing cases found that `Index_PaginatesFilteredEventsInStartAndIdOrder` already asserts the total, current page, page size, and exact ordered IDs for omitted sizes and malformed pages. It checks those inputs within a single test that loops over several combinations. The existing page-2 case supplies `pageSize=10` explicitly. `Index_NormalizesMalformedPageToFirstPage` is independently discoverable and sends `/Events?page=abc` without a page size. It checks HTTP 200, the rendered page number and result range, and the presence of Workshop 01 and absence of Workshop 11. Its HTML assertions do not directly inspect the page-size property or verify the complete ordered payload.
+
+The new standalone `[Fact]`, `Index_UsesDefaultPageSizeWhenPageTwoOmitsPageSize`, covers the omitted-size boundary on a valid second page. It seeds 12 future published events in reverse chronological insertion order in a disposable SQL Server database. The controller uses the existing `FakeTimeProvider` fixed at `2026-12-08T14:00:00Z` with a UTC−04:00 test time zone. The test calls `Index(page: "2")` and inspects the returned `EventSearchViewModel`. `TotalResults` is the property that represents the requested `TotalCount`.
+
+| Assertion | Expected | Verified by the passing test |
+| --- | --- | --- |
+| Total count (`TotalResults`) | 12 matches before pagination | 12 |
+| `CurrentPage` | 2 | 2 |
+| `PageSize` | Default of 10 | 10 |
+| Returned records | Exactly the IDs of Workshop 11 and Workshop 12, in that order | The complete ordered ID sequence matched |
+
+The controller test calls the action directly and exercises SQL Server retrieval and pagination while inspecting the typed result. The HTTP test sends an actual GET through the MVC test host and verifies routing, query binding, status, and rendered Razor output.
+
+### Discovery and execution
+
+```powershell
+$test = 'FullyQualifiedName~Index_UsesDefaultPageSizeWhenPageTwoOmitsPageSize'
+dotnet test --no-build --list-tests --filter $test
+dotnet test --no-build --filter $test --logger 'console;verbosity=normal'
+dotnet test
+```
+
+The filtered test listing returned one test, `CampusEvents.Tests.EventsControllerTests.Index_UsesDefaultPageSizeWhenPageTwoOmitsPageSize`. The targeted run passed that test. The full run reported **37 passed, 0 failed, and 0 skipped**. `dotnet build` succeeded with 0 errors and one warning from VS Code C# Dev Kit attempting to write its project-data cache outside the workspace. A read-only SQL Server catalog query after the runs found zero databases with the `CemsL02Test_` prefix.
