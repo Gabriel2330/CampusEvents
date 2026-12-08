@@ -1,0 +1,49 @@
+﻿* {
+  box-sizing: border-box;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  color: #252b33;
+  background: #fff;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+a {
+  color: #075a9c;
+}
+
+:focus-visible {
+  outline: 2px solid #075a9c;
+  outline-offset: 3px;
+}
+
+.page-width {
+  width: min(100%, 72rem);
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+.site-content {
+  flex: 1;
+  min-width: 0;
+  padding-block: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.welcome {
+  text-align: center;
+}
+
+.welcome h1 {
+  margin-block: 0 0.5rem;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+}
+
+.error-heading {
+  color: #a51d2d;
+}

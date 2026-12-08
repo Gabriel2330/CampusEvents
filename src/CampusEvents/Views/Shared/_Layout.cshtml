@@ -1,0 +1,35 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - CampusEvents</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/CampusEvents.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <nav class="page-width site-nav" aria-label="Main navigation">
+            <a class="site-brand" asp-area="" asp-controller="Home" asp-action="Index">CampusEvents</a>
+            <button class="menu-toggle" type="button" aria-controls="site-menu" aria-expanded="false" hidden>
+                Menu
+            </button>
+            <ul class="site-menu" id="site-menu">
+                <li><a asp-area="" asp-controller="Home" asp-action="Index">Home</a></li>
+                <li><a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main class="page-width site-content">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="page-width">
+            &copy; 2026 - CampusEvents - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+        </div>
+    </footer>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
