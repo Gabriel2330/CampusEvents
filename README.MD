@@ -139,9 +139,9 @@ The full Lesson 04 v4.1.17 handout and original SRS wording were unavailable. Th
 
 ### Lesson 05 evidence
 
-The final `dotnet build` completed with **0 warnings and 0 errors**. The final `dotnet test` run reported **96 passed, 0 failed, and 0 skipped** on isolated SQL Server. The suite retains the 68 Lesson 04 cases, adds 26 management and form cases, and adds two independent guided exercise regressions. The post-run catalog check found zero remaining suite databases.
+On December 8, 2026, the corrective audit from `76a0d7f` built with **0 warnings and 0 errors** and ran **97 passed, 0 failed, and 0 skipped** on isolated SQL Server. It retains all 96 baseline tests and adds one independent test for an end time exactly equal to the start. The Organizer HTTP cases are in `OrganizerEventHttpTests.cs`. The two-Organizer case also verifies that tampered Create ownership and status are replaced with the signed-in Organizer and Draft. The post-run catalog check found zero remaining suite databases.
 
-The manual reports record Microsoft Edge verification at 1366 px and 320 px, keyboard interaction and visible focus, and SQL checks for rejected submissions. The full Lesson 05 v3.2.0 handout and complete SRS were unavailable. The matrix distinguishes verified task evidence from provisional SRS references. [Lesson 05 traceability](RTM.MD#lesson-05-evidence)
+The corrective Edge run exercised Manage, Create, and Edit at 1366 px and 320 px. It checked Tab and Shift+Tab, visible labels and validation, retained values, rebuilt category options, and stylesheet HTTP 200. Refreshing Manage after Create left the SQL row count unchanged. The full Lesson 05 v3.2.0 handout and complete SRS were unavailable. The matrix distinguishes verified task evidence from provisional SRS references. [Lesson 05 traceability](RTM.MD#lesson-05-evidence)
 
 1. [Automated verification](docs/lesson-05/automated-verification.md)
 2. [Manual verification and SQL persistence](docs/lesson-05/manual-verification.md)

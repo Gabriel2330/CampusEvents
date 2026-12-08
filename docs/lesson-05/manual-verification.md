@@ -24,3 +24,18 @@ The accepted row's `CreatedAt` was `2026-12-08T16:38:29.6936554`. Direct `SYSDAT
 At **1366 px**, the Create form fit the available width and its validation summary and category error were visible. At **320 px**, the Edit form fit without horizontal overflow. Tab reached all seven fields in order, and the **Save Changes** button had a visible focus outline. Enter submitted the invalid edit and returned the populated form with its error. The versioned `/css/site.css` URL returned **HTTP 200** with content type `text/css`.
 
 The application was stopped and the exact disposable catalog was dropped. The catalog query confirmed its absence. `CampusEventsDb` was untouched. The [catalog and authentication regression](catalog-authentication-regression.md) used the same published application and fixture.
+
+
+## Corrective Edge verification
+
+On December 8, 2026, headless Microsoft Edge **158.0.4370.61** exercised the three application pages through DevTools. `SELECT DB_NAME()` confirmed the disposable SQL Server catalog before the Development app started. The session used a disposable Organizer account.
+
+| Procedure | Observed result |
+| --- | --- |
+| Submit valid Create, follow the redirect, and reload Manage | Create returned 302 and Manage reload returned 200. SQL Events counts were 6 before Create, 7 after Create, and 7 after refresh. Manage displayed exactly one matching draft. |
+| Open Manage, Create, and Edit at 1366 px and 320 px | All three pages returned 200 at each width. Each page fit without horizontal overflow, including both forms after validation errors. |
+| Inspect Create and Edit labels and use Tab and Shift+Tab at both widths | All seven inputs had visible associated labels. Focus traversed the fields forward and backward in order. Native date controls could consume multiple keystrokes within a single field. |
+| Submit equal start and end times to Create and Edit at both widths | Both forms returned 200 with the chronology error visible in the summary and beside End date and time. All seven values, including the selected category, were retained. The ordered category option values and labels matched the initial form on each page. SQL remained at 7 rows. |
+| Request the rendered versioned stylesheet URL | `site.css` returned HTTP 200 and `text/css`. |
+
+The exact disposable catalog was dropped and the follow-up query found zero matching catalogs. [Independent chronology regression](independent-invalid-input.md)

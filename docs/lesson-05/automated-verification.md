@@ -13,4 +13,11 @@
 | Invalid Edit does not partially persist | Bad chronology and a nonexistent category return the form with the attempted values and errors. A complete SQL-backed entity comparison confirms the original values are unchanged. |
 | Antiforgery and role authorization | Missing form tokens return 400 for authenticated Create and Edit requests, without a write. Visitors are challenged for management and edit, and signed-in users without Organizer are denied. The tests distinguish the cookie redirect from the 403 AccessDenied response. |
 
-These assertions use the real application endpoints through the checkout's MVC test host. The earlier Lesson 04 role probes remain test-only. The public catalog's HTTP and controller regression cases also ran in the same suite. [Organizer and authentication tests](../../tests/CampusEvents.Tests/AuthenticationHttpTests.cs) · [Catalog HTTP tests](../../tests/CampusEvents.Tests/EventsHttpTests.cs) · [Catalog controller tests](../../tests/CampusEvents.Tests/EventsControllerTests.cs)
+These assertions use the real application endpoints through the checkout's MVC test host. The earlier Lesson 04 role probes remain test-only. The public catalog's HTTP and controller regression cases also ran in the same suite. [Organizer tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) · [Authentication tests](../../tests/CampusEvents.Tests/AuthenticationHttpTests.cs) · [Catalog HTTP tests](../../tests/CampusEvents.Tests/EventsHttpTests.cs) · [Catalog controller tests](../../tests/CampusEvents.Tests/EventsControllerTests.cs)
+
+
+## Corrective run from 76a0d7f
+
+On December 8, 2026, `dotnet build` completed with zero warnings and errors. The full `dotnet test` run passed **97**, with **0 failed** and **0 skipped**. All 96 previous cases remain. The organizer HTTP cases and their assertions moved to `OrganizerEventHttpTests.cs`. The account and Participant HTTP cases remain in `AuthenticationHttpTests.cs`. Both classes reuse the isolated SQL Server fixture definition and each receives its own fixture instance.
+
+The independent exact-equality case adds one discovered test. The existing two-Organizer case now includes Create with protected fields supplied in the body. xUnit discovered and passed both corrective cases in a separate filtered run. The suite catalog query found zero remaining test databases. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) · [Chronology report](independent-invalid-input.md) · [Ownership report](ownership-field-tampering.md)
