@@ -15,14 +15,14 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `src/CampusEvents/Models/` | Event, category, organizer, event status, and error view model |
 | `src/CampusEvents/Views/` | Razor views for Home, the event catalog and details, and shared pages |
 | `src/CampusEvents/wwwroot/` | Static CSS, JavaScript, and favicon |
-| `tests/CampusEvents.Tests/` | xUnit controller tests using EF Core InMemory |
+| `tests/CampusEvents.Tests/` | xUnit controller tests against SQL Server |
 | `RTM.MD` | Historical Lesson 01 evidence and Lesson 02 verification |
 
 ## Requirements
 
 - Git to work with the `lesson-02` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
-- EF Core SQL Server, Design, and InMemory packages and the local `dotnet-ef` tool use version `10.0.13`.
+- The EF Core SQL Server and Design packages and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
 
 ## Run locally
@@ -47,11 +47,18 @@ Use a database dedicated to this project. Before applying the migration to an ex
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext
 dotnet build CampusEvents.slnx
-dotnet test CampusEvents.slnx
 dotnet run --project src/CampusEvents/CampusEvents.csproj --launch-profile http
 ```
 
 Open [http://localhost:5026/Events](http://localhost:5026/Events) using the `http` launch profile. Press `Ctrl+C` to stop the app.
+
+## Automated tests
+
+Run `dotnet test` from the repository root with SQL Server Express running at `localhost\SQLEXPRESS` and a Windows account authorized to create and drop the test databases.
+
+Each test case uses `IsolatedSqlServerDatabase` to create a separate `CemsL02Test_<GUID>` database, apply the application's migrations with `MigrateAsync()`, and drop the database it created. `FakeTimeProvider` fixes the local time for the visibility checks, including events starting exactly at that time.
+
+On SQL Server Express, `dotnet test` reported 8 passed, 0 failed, and 0 skipped. Two catalog tests cover filtering, chronological order, the ID tie-breaker, and an empty result. Six details cases cover a visible event and 404 results for draft events, cancelled events, past events, events starting at the current time, and unknown IDs. `dotnet build` completed with 0 warnings and 0 errors. A server query after the run found zero `CemsL02Test_` databases.
 
 ## Public event pages
 

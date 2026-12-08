@@ -2,8 +2,8 @@ using CampusEvents.Controllers;
 using CampusEvents.Data;
 using CampusEvents.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace CampusEvents.Tests;
 
@@ -15,31 +15,36 @@ public class EventsControllerTests
     [Fact]
     public async Task Index_ReturnsOnlyUpcomingPublishedEventsInStartAndIdOrder()
     {
-        await using var db = CreateDbContext();
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
         var category = new Category { Name = "Academic" };
         var organizer = new ApplicationUser { Id = "test-organizer", DisplayName = "Events Office" };
+        var later = CreateEvent("Later event", EventStatus.Published, LocalNow.AddDays(2));
+        var firstAtSameTime = CreateEvent("First event at same time", EventStatus.Published, LocalNow.AddHours(1));
+        db.Events.AddRange(later, firstAtSameTime);
+        await db.SaveChangesAsync();
+
+        var secondAtSameTime = CreateEvent("Second event at same time", EventStatus.Published, LocalNow.AddHours(1));
         db.AddRange(
-            CreateEvent(30, EventStatus.Published, LocalNow.AddDays(2)),
-            CreateEvent(20, EventStatus.Published, LocalNow.AddHours(1)),
-            CreateEvent(10, EventStatus.Published, LocalNow.AddHours(1)),
-            CreateEvent(40, EventStatus.Published, LocalNow),
-            CreateEvent(50, EventStatus.Published, LocalNow.AddHours(-1)),
-            CreateEvent(60, EventStatus.Draft, LocalNow.AddHours(1)),
-            CreateEvent(70, EventStatus.Cancelled, LocalNow.AddHours(1)));
+            secondAtSameTime,
+            CreateEvent("Starts now", EventStatus.Published, LocalNow),
+            CreateEvent("Past event", EventStatus.Published, LocalNow.AddHours(-1)),
+            CreateEvent("Draft event", EventStatus.Draft, LocalNow.AddHours(1)),
+            CreateEvent("Cancelled event", EventStatus.Cancelled, LocalNow.AddHours(1)));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
         var view = Assert.IsType<ViewResult>(await CreateController(db).Index());
         var events = Assert.IsAssignableFrom<IReadOnlyList<Event>>(view.Model);
 
-        Assert.Equal(new[] { 10, 20, 30 }, events.Select(campusEvent => campusEvent.Id));
+        Assert.Equal(new[] { firstAtSameTime.Id, secondAtSameTime.Id, later.Id },
+            events.Select(campusEvent => campusEvent.Id));
         Assert.All(events, campusEvent => Assert.Equal("Academic", campusEvent.Category.Name));
         Assert.Empty(db.ChangeTracker.Entries());
 
-        Event CreateEvent(int id, EventStatus status, DateTime start) => new()
+        Event CreateEvent(string title, EventStatus status, DateTime start) => new()
         {
-            Id = id,
-            Title = $"Event {id}",
+            Title = title,
             Description = "An event for testing the catalog.",
             Location = "Campus",
             StartDateTime = start,
@@ -55,7 +60,8 @@ public class EventsControllerTests
     [Fact]
     public async Task Index_ReturnsAnEmptyListWhenNoEventsQualify()
     {
-        await using var db = CreateDbContext();
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
 
         var view = Assert.IsType<ViewResult>(await CreateController(db).Index());
 
@@ -63,20 +69,20 @@ public class EventsControllerTests
     }
 
     [Theory]
-    [InlineData(EventStatus.Published, 1, 1, true)]
-    [InlineData(EventStatus.Draft, 1, 1, false)]
-    [InlineData(EventStatus.Cancelled, 1, 1, false)]
-    [InlineData(EventStatus.Published, -1, 1, false)]
-    [InlineData(EventStatus.Published, 0, 1, false)]
-    [InlineData(EventStatus.Published, 1, 99, false)]
+    [InlineData(EventStatus.Published, 1, true, true)]
+    [InlineData(EventStatus.Draft, 1, true, false)]
+    [InlineData(EventStatus.Cancelled, 1, true, false)]
+    [InlineData(EventStatus.Published, -1, true, false)]
+    [InlineData(EventStatus.Published, 0, true, false)]
+    [InlineData(EventStatus.Published, 1, false, false)]
     public async Task Details_OnlyReturnsAnExistingUpcomingPublishedEvent(
-        EventStatus status, int hoursFromNow, int requestedId, bool visible)
+        EventStatus status, int hoursFromNow, bool requestExistingId, bool visible)
     {
-        await using var db = CreateDbContext();
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
         var start = LocalNow.AddHours(hoursFromNow);
-        db.Events.Add(new Event
+        var seededEvent = new Event
         {
-            Id = 1,
             Title = "Research Night",
             Description = "An evening of research.",
             Location = "Library",
@@ -87,10 +93,12 @@ public class EventsControllerTests
             CreatedAt = LocalNow.AddDays(-1),
             Category = new Category { Name = "Academic" },
             Organizer = new ApplicationUser { Id = "test-organizer", DisplayName = "Events Office" }
-        });
+        };
+        db.Events.Add(seededEvent);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
+        var requestedId = requestExistingId ? seededEvent.Id : seededEvent.Id + 1;
         var result = await CreateController(db).Details(requestedId);
 
         if (visible)
@@ -103,25 +111,17 @@ public class EventsControllerTests
         }
         else
         {
-            Assert.IsType<NotFoundResult>(result);
+            Assert.Equal(404, Assert.IsType<NotFoundResult>(result).StatusCode);
         }
 
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
-    private static ApplicationDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options);
-
-    private static EventsController CreateController(ApplicationDbContext db) =>
-        new(db, new FixedTimeProvider(), NullLogger<EventsController>.Instance);
-
-    private sealed class FixedTimeProvider : TimeProvider
+    private static EventsController CreateController(ApplicationDbContext db)
     {
-        public override DateTimeOffset GetUtcNow() => UtcNow;
-
-        public override TimeZoneInfo LocalTimeZone { get; } =
-            TimeZoneInfo.CreateCustomTimeZone("Test Local", TimeSpan.FromHours(-4), "Test Local", "Test Local");
+        var timeProvider = new FakeTimeProvider(UtcNow);
+        timeProvider.SetLocalTimeZone(
+            TimeZoneInfo.CreateCustomTimeZone("Test Local", TimeSpan.FromHours(-4), "Test Local", "Test Local"));
+        return new EventsController(db, timeProvider, NullLogger<EventsController>.Instance);
     }
 }
