@@ -324,6 +324,7 @@ public class EventsControllerTests
         var timeProvider = new FakeTimeProvider(UtcNow);
         timeProvider.SetLocalTimeZone(
             TimeZoneInfo.CreateCustomTimeZone("Test Local", TimeSpan.FromHours(-4), "Test Local", "Test Local"));
-        return new EventsController(db, timeProvider, NullLogger<EventsController>.Instance);
+        // These tests call only the public catalog actions, which do not resolve a user.
+        return new EventsController(db, timeProvider, NullLogger<EventsController>.Instance, userManager: null!);
     }
 }

@@ -13,18 +13,19 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `src/CampusEvents/Data/` | EF Core Identity context and Development seeders |
 | `src/CampusEvents/Migrations/` | `InitialCreate`, `AddIdentityAuthentication`, and the EF Core model snapshot |
 | `src/CampusEvents/Models/` | Event, category, application user, role names, event status, and error view model |
-| `src/CampusEvents/ViewModels/` | Catalog search, pagination, request errors, registration, and login |
+| `src/CampusEvents/ViewModels/` | Catalog search, pagination, request errors, registration, login, and organizer event input |
 | `src/CampusEvents/Views/` | Razor views for Home, Events, Account, Participant, and shared pages |
 | `src/CampusEvents/wwwroot/` | Static CSS, JavaScript, and favicon |
 | `tests/CampusEvents.Tests/` | xUnit controller, HTTP integration, and persistence tests against SQL Server |
 | `docs/lesson-02/` | Exercise write-ups and verification evidence |
 | `docs/lesson-03/` | Catalog retrieval, pagination, and regression exercises |
 | `docs/lesson-04/` | Identity migration, seeding, account tests, Edge verification, and User Secrets |
-| `RTM.MD` | Lessons 01 through 04 verification evidence |
+| `docs/lesson-05/` | Organizer management, event forms, regression checks, and guided exercises |
+| `RTM.MD` | Lessons 01 through 05 verification evidence |
 
 ## Requirements
 
-- Git to work with the `lesson-04` branch.
+- Git to work with the `lesson-05` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
 - The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
@@ -34,15 +35,15 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 Run the following commands from the root of the local repository in PowerShell.
 
 ```powershell
-git switch lesson-04
+git switch lesson-05
 dotnet restore CampusEvents.slnx
 dotnet tool restore
 ```
 
-Select a dedicated Lesson 04 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
+Select a dedicated Lesson 05 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
 
 ```powershell
-$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson04Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson05Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 dotnet user-secrets set 'ConnectionStrings:DefaultConnection' $connection --project src/CampusEvents/CampusEvents.csproj
 ```
 
@@ -55,6 +56,8 @@ dotnet run --project src/CampusEvents/CampusEvents.csproj --launch-profile http
 ```
 
 Open [http://localhost:5026/Events](http://localhost:5026/Events) using the `http` launch profile. Press `Ctrl+C` to stop the app.
+
+To exercise the organizer workflow, sign in with the Organizer account configured for the dedicated catalog and select **Organizer Events**. Create a draft with an existing category, an end time after the start, and a positive whole-number capacity. Select **Edit** for that draft on the management page, save a change, and check that the public catalog omits the draft.
 
 ## Automated tests
 
@@ -126,3 +129,24 @@ The final `dotnet build` completed with 0 warnings and 0 errors. `dotnet test` r
 The verified migration path is `dotnet ef database update`. The unmodified non-idempotent SQL script can fail with SQL Server error 207 in `sqlcmd` because it adds `NormalizedUserName` and creates its filtered index in the same batch. A separate batch before `UserNameIndex`, with the required filtered-index session options, succeeded in the isolated verification. [SQL batch investigation](docs/lesson-04/identity-migration.md#generated-sql-batch-and-session-settings)
 
 The full Lesson 04 v4.1.17 handout and original SRS wording were unavailable. The FR, BR, and NFR references in the exercise reports are provisional links to observed evidence. The handout is needed to confirm those mappings, any additional exercises, and any named application actions restricted by role.
+
+## Lesson 05 — Organizer event forms, validation, and ownership
+
+- **Manage** lists the signed-in Organizer's events in every status, ordered by start time and ID. Each item shows the title, status, category, location, start time, and capacity. Only drafts offer **Edit**.
+- **Create** validates the submitted fields and category, then assigns the current Organizer, Draft status, and the local creation time on the server. **Edit** uses the route ID and checks ownership and Draft status again when saving. It updates only the seven editable fields.
+- Both forms share labeled native controls, field errors, and a validation summary. Invalid submissions retain entered values and reload the category options. Both POST actions require an Organizer session and antiforgery validation. Successful saves redirect to **Manage**. **Cancel** returns to **Manage**.
+- The public catalog and published event details remain available anonymously. Participant and Administrator accounts without the Organizer role are denied access to organizer management.
+
+### Lesson 05 evidence
+
+The final `dotnet build` completed with **0 warnings and 0 errors**. The final `dotnet test` run reported **96 passed, 0 failed, and 0 skipped** on isolated SQL Server. The suite retains the 68 Lesson 04 cases, adds 26 management and form cases, and adds two independent guided exercise regressions. The post-run catalog check found zero remaining suite databases.
+
+The manual reports record Microsoft Edge verification at 1366 px and 320 px, keyboard interaction and visible focus, and SQL checks for rejected submissions. The full Lesson 05 v3.2.0 handout and complete SRS were unavailable. The matrix distinguishes verified task evidence from provisional SRS references. [Lesson 05 traceability](RTM.MD#lesson-05-evidence)
+
+1. [Automated verification](docs/lesson-05/automated-verification.md)
+2. [Manual verification and SQL persistence](docs/lesson-05/manual-verification.md)
+3. [Catalog and authentication regression](docs/lesson-05/catalog-authentication-regression.md)
+4. [Management list location](docs/lesson-05/management-location.md)
+5. [Independent invalid-input regression](docs/lesson-05/independent-invalid-input.md)
+6. [Ownership and protected-field tampering](docs/lesson-05/ownership-field-tampering.md)
+7. [Form validation design](docs/lesson-05/form-validation-design.md)

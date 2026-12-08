@@ -49,25 +49,33 @@ a {
 }
 
 .account-form,
-.account-field {
+.account-field,
+.event-form,
+.event-form-field {
   display: grid;
 }
 
-.account-form {
+.account-form,
+.event-form {
   max-width: 28rem;
   gap: 1rem;
 }
 
-.account-field {
+.account-field,
+.event-form-field {
   gap: 0.25rem;
   min-width: 0;
 }
 
-.account-field label {
+.account-field label,
+.event-form-field label {
   font-weight: 600;
 }
 
 .account-field input,
+.event-form-field input,
+.event-form-field textarea,
+.event-form-field select,
 .account-submit {
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
@@ -76,7 +84,10 @@ a {
   font: inherit;
 }
 
-.account-field input {
+.account-field input,
+.event-form-field input,
+.event-form-field textarea,
+.event-form-field select {
   width: 100%;
 }
 
@@ -88,7 +99,8 @@ a {
   cursor: pointer;
 }
 
-.account-validation {
+.account-validation,
+.event-form-validation {
   color: #a51d2d;
 }
 
@@ -243,4 +255,49 @@ a {
 
 .event-detail h1 {
   margin-block: 0 0.5rem;
+}
+
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-block-end: 1.25rem;
+}
+
+.page-heading h1,
+.event-management-item h2 {
+  margin: 0;
+}
+
+.event-management-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-management-item {
+  padding: 1.25rem;
+  border: 1px solid #d6dfe8;
+  border-radius: 0.75rem;
+  background: #f7faff;
+}
+
+.event-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin-block: 0.75rem;
+}
+
+.event-meta dt {
+  font-weight: 600;
+}
+
+.event-meta dd {
+  margin: 0;
 }

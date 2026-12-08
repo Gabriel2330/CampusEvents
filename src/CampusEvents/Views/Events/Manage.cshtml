@@ -1,0 +1,42 @@
+@model IReadOnlyList<Event>
+
+@{
+    ViewData["Title"] = "Manage My Events";
+}
+
+<header class="page-heading">
+    <h1>Manage My Events</h1>
+    <a asp-action="Create">Create Event</a>
+</header>
+
+@if (Model.Count == 0)
+{
+    <p class="event-empty">You have no events to manage.</p>
+}
+else
+{
+    <ul class="event-management-list">
+        @foreach (var campusEvent in Model)
+        {
+            <li class="event-management-item">
+                <h2>@campusEvent.Title</h2>
+                <dl class="event-meta">
+                    <dt>Status</dt>
+                    <dd>@campusEvent.Status</dd>
+                    <dt>Category</dt>
+                    <dd>@campusEvent.Category.Name</dd>
+                    <dt>Location</dt>
+                    <dd>@campusEvent.Location</dd>
+                    <dt>Starts</dt>
+                    <dd><time datetime="@campusEvent.StartDateTime.ToString("s")">@campusEvent.StartDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+                    <dt>Capacity</dt>
+                    <dd>@campusEvent.Capacity</dd>
+                </dl>
+                @if (campusEvent.Status == EventStatus.Draft)
+                {
+                    <a asp-action="Edit" asp-route-id="@campusEvent.Id" aria-label="Edit @campusEvent.Title">Edit</a>
+                }
+            </li>
+        }
+    </ul>
+}

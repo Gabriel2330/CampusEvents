@@ -1,0 +1,14 @@
+@model CampusEvents.ViewModels.EventInputModel
+
+@{
+    ViewData["Title"] = "Create Event";
+}
+
+<h1>Create Event</h1>
+<form class="event-form" asp-action="Create" method="post" asp-antiforgery="true">
+    <partial name="_EventFields" model="Model" />
+    <div class="event-filter-actions">
+        <button type="submit">Save Draft</button>
+        <a asp-action="Manage">Cancel</a>
+    </div>
+</form>

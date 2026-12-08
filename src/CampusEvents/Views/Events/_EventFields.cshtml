@@ -1,0 +1,40 @@
+@model CampusEvents.ViewModels.EventInputModel
+
+<div asp-validation-summary="All" class="event-form-validation" role="alert"></div>
+<div class="event-form-field">
+    <label asp-for="Title"></label>
+    <input asp-for="Title" required aria-describedby="event-title-error" />
+    <span asp-validation-for="Title" id="event-title-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="Description"></label>
+    <textarea asp-for="Description" rows="4" required aria-describedby="event-description-error"></textarea>
+    <span asp-validation-for="Description" id="event-description-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="CategoryId"></label>
+    <select asp-for="CategoryId" asp-items="Model.CategoryOptions" required aria-describedby="event-category-error">
+        <option value="">Select a category</option>
+    </select>
+    <span asp-validation-for="CategoryId" id="event-category-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="Location"></label>
+    <input asp-for="Location" required aria-describedby="event-location-error" />
+    <span asp-validation-for="Location" id="event-location-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="StartDateTime"></label>
+    <input asp-for="StartDateTime" type="datetime-local" required aria-describedby="event-start-error" />
+    <span asp-validation-for="StartDateTime" id="event-start-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="EndDateTime"></label>
+    <input asp-for="EndDateTime" type="datetime-local" required aria-describedby="event-end-error" />
+    <span asp-validation-for="EndDateTime" id="event-end-error" class="event-form-validation"></span>
+</div>
+<div class="event-form-field">
+    <label asp-for="Capacity"></label>
+    <input asp-for="Capacity" type="number" min="1" required aria-describedby="event-capacity-error" />
+    <span asp-validation-for="Capacity" id="event-capacity-error" class="event-form-validation"></span>
+</div>
