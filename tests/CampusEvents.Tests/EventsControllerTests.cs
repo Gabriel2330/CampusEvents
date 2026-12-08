@@ -1,6 +1,8 @@
 using CampusEvents.Controllers;
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.ViewModels;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -35,7 +37,8 @@ public class EventsControllerTests
         db.ChangeTracker.Clear();
 
         var view = Assert.IsType<ViewResult>(await CreateController(db).Index());
-        var events = Assert.IsAssignableFrom<IReadOnlyList<Event>>(view.Model);
+        var model = Assert.IsType<EventSearchViewModel>(view.Model);
+        var events = model.Events;
 
         Assert.Equal(new[] { firstAtSameTime.Id, secondAtSameTime.Id, later.Id },
             events.Select(campusEvent => campusEvent.Id));
@@ -63,9 +66,175 @@ public class EventsControllerTests
         await using var database = await IsolatedSqlServerDatabase.CreateAsync();
         var db = database.Context;
 
-        var view = Assert.IsType<ViewResult>(await CreateController(db).Index());
+        var view = Assert.IsType<ViewResult>(await CreateController(db).Index(page: "99", pageSize: "50"));
+        var model = Assert.IsType<EventSearchViewModel>(view.Model);
+        Assert.Empty(model.Events);
+        Assert.Empty(model.Categories);
+        Assert.Equal(1, model.CurrentPage);
+        Assert.Equal(0, model.TotalPages);
+        Assert.Equal(0, model.TotalResults);
+        Assert.Equal(0, model.FirstResult);
+        Assert.Equal(0, model.LastResult);
+        Assert.Equal(50, model.PageSize);
+    }
 
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<Event>>(view.Model));
+    [Theory]
+    [InlineData("  Skills  ", null, "Study Skills Workshop")]
+    [InlineData("  Library  ", null, "Study Skills Workshop", "Library Research Night", "Career Networking Lunch")]
+    [InlineData(null, "Academic", "Study Skills Workshop", "Library Research Night")]
+    [InlineData("Library", "Career", "Career Networking Lunch")]
+    [InlineData("Skills", "Career")]
+    [InlineData("No match", null)]
+    [InlineData("   ", "Academic", "Study Skills Workshop", "Library Research Night")]
+    public async Task Index_AppliesSearchAndCategoryFilters(
+        string? search, string? categoryName, params string[] expectedTitles)
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
+        var career = new Category { Name = "Career" };
+        var academic = new Category { Name = "Academic" };
+        var social = new Category { Name = "Social" };
+        var organizer = new ApplicationUser { Id = "filter-organizer", DisplayName = "Events Office" };
+        db.Categories.AddRange(career, social, academic);
+        db.Events.AddRange(
+            CreateEvent("Career Networking Lunch", "Campus Library", career, 3),
+            CreateEvent("Library Research Night", "Research Hall", academic, 2),
+            CreateEvent("Study Skills Workshop", "Campus Library", academic, 1));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        int? categoryId = categoryName switch
+        {
+            "Academic" => academic.Id,
+            "Career" => career.Id,
+            _ => null
+        };
+        var view = Assert.IsType<ViewResult>(await CreateController(db).Index(search, categoryId));
+        var model = Assert.IsType<EventSearchViewModel>(view.Model);
+
+        Assert.Equal(expectedTitles, model.Events.Select(campusEvent => campusEvent.Title));
+        Assert.Equal(expectedTitles.Length, model.TotalResults);
+        Assert.Equal(expectedTitles.Length > 0 ? 1 : 0, model.TotalPages);
+        Assert.Equal(new[] { "Academic", "Career", "Social" }, model.Categories.Select(category => category.Name));
+        Assert.Equal(search?.Trim(), model.Search);
+        Assert.Equal(categoryId, model.CategoryId);
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        Event CreateEvent(string title, string location, Category category, int daysFromNow) => new()
+        {
+            Title = title,
+            Description = "An event for testing catalog filters.",
+            Location = location,
+            StartDateTime = LocalNow.AddDays(daysFromNow),
+            EndDateTime = LocalNow.AddDays(daysFromNow).AddHours(1),
+            Capacity = 40,
+            Status = EventStatus.Published,
+            CreatedAt = LocalNow.AddDays(-1),
+            Category = category,
+            Organizer = organizer
+        };
+    }
+
+    [Fact]
+    public async Task Index_PaginatesFilteredEventsInStartAndIdOrder()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
+        var academic = new Category { Name = "Academic" };
+        var career = new Category { Name = "Career" };
+        var organizer = new ApplicationUser { Id = "paging-organizer", DisplayName = "Events Office" };
+        var matchingEvents = Enumerable.Range(0, 52)
+            .Reverse()
+            .Select(index => CreateEvent($"Workshop {index}", academic, LocalNow.AddDays(1 + index / 3)))
+            .ToArray();
+        db.Events.AddRange(matchingEvents);
+        db.Events.AddRange(
+            CreateEvent("Workshop in another category", career, LocalNow.AddHours(1)),
+            CreateEvent("Research Night", academic, LocalNow.AddHours(1)),
+            CreateEvent("Workshop starting now", academic, LocalNow),
+            CreateEvent("Workshop draft", academic, LocalNow.AddHours(1), EventStatus.Draft));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var orderedIds = matchingEvents
+            .OrderBy(campusEvent => campusEvent.StartDateTime)
+            .ThenBy(campusEvent => campusEvent.Id)
+            .Select(campusEvent => campusEvent.Id)
+            .ToArray();
+        var controller = CreateController(db);
+        (string? Page, string? Size, int CurrentPage, int PageSize, int TotalPages)[] cases =
+        [
+            (null, null, 1, 10, 6),
+            ("invalid", null, 1, 10, 6),
+            ("2147483648", null, 1, 10, 6),
+            ("", null, 1, 10, 6),
+            ("0", null, 1, 10, 6),
+            ("-1", null, 1, 10, 6),
+            ("2", "10", 2, 10, 6),
+            ("2147483647", "10", 6, 10, 6),
+            ("2", "25", 2, 25, 3),
+            ("99", "25", 3, 25, 3),
+            ("1", "50", 1, 50, 2),
+            ("99", "50", 2, 50, 2)
+        ];
+
+        foreach (var (page, size, currentPage, pageSize, totalPages) in cases)
+        {
+            var view = Assert.IsType<ViewResult>(await controller.Index("  Workshop  ", academic.Id, page, size));
+            var model = Assert.IsType<EventSearchViewModel>(view.Model);
+            var offset = (currentPage - 1) * pageSize;
+            var expectedIds = orderedIds.Skip(offset).Take(pageSize).ToArray();
+
+            Assert.Equal(52, model.TotalResults);
+            Assert.Equal(totalPages, model.TotalPages);
+            Assert.Equal(currentPage, model.CurrentPage);
+            Assert.Equal(pageSize, model.PageSize);
+            Assert.Equal(new[] { 10, 25, 50 }, model.AllowedPageSizes);
+            Assert.Equal(offset + 1, model.FirstResult);
+            Assert.Equal(offset + expectedIds.Length, model.LastResult);
+            Assert.Equal(expectedIds, model.Events.Select(campusEvent => campusEvent.Id));
+            Assert.Equal("Workshop", model.Search);
+            Assert.Equal(academic.Id, model.CategoryId);
+        }
+
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        Event CreateEvent(string title, Category category, DateTime start, EventStatus status = EventStatus.Published)
+            => new()
+            {
+                Title = title,
+                Description = "An event for testing pagination.",
+                Location = "Campus Library",
+                StartDateTime = start,
+                EndDateTime = start.AddHours(1),
+                Capacity = 40,
+                Status = status,
+                CreatedAt = LocalNow.AddDays(-1),
+                Category = category,
+                Organizer = organizer
+            };
+    }
+
+    [Theory]
+    [InlineData("?pageSize=1", "1")]
+    [InlineData("?pageSize=abc", "abc")]
+    [InlineData("?pageSize=", null)]
+    [InlineData("?pageSize=%20", null)]
+    [InlineData("?pageSize=2147483648", "2147483648")]
+    [InlineData("?pageSize=10&pageSize=25", "10")]
+    public async Task Index_ReturnsBadRequestViewForInvalidPageSize(string query, string? boundPageSize)
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var controller = CreateController(database.Context);
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString(query);
+        controller.ControllerContext = new ControllerContext { HttpContext = context };
+
+        var view = Assert.IsType<ViewResult>(await controller.Index(pageSize: boundPageSize));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, view.StatusCode);
+        Assert.Equal("BadRequest", view.ViewName);
+        Assert.Contains("10, 25, 50", Assert.IsType<ErrorPageViewModel>(view.Model).Message);
     }
 
     [Theory]

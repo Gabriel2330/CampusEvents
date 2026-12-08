@@ -1,19 +1,70 @@
-@model IReadOnlyList<CampusEvents.Models.Event>
+@model CampusEvents.ViewModels.EventSearchViewModel
+@using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
 
 @{
     ViewData["Title"] = "Events";
+    var indexUrl = Url.Action("Index", "Events")!;
+
+    string PageUrl(int page) => QueryHelpers.AddQueryString(indexUrl, new Dictionary<string, string?>
+    {
+        ["search"] = Model.Search,
+        ["categoryId"] = Model.CategoryId?.ToString(CultureInfo.InvariantCulture),
+        ["page"] = page.ToString(CultureInfo.InvariantCulture),
+        ["pageSize"] = Model.PageSize.ToString(CultureInfo.InvariantCulture)
+    });
+
+    var paginationLinks = new (string Label, int Page, bool Available)[]
+    {
+        ("First", 1, Model.CurrentPage > 1),
+        ("Previous", Model.CurrentPage - 1, Model.CurrentPage > 1),
+        ("Next", Model.CurrentPage + 1, Model.CurrentPage < Model.TotalPages),
+        ("Last", Model.TotalPages, Model.CurrentPage < Model.TotalPages)
+    };
 }
 
-<h1>Campus Events</h1>
+<h1>Upcoming Campus Events</h1>
 
-@if (Model.Count == 0)
+<form class="event-filters" asp-controller="Events" asp-action="Index" method="get">
+    <div class="event-filter-field">
+        <label for="search">Search title or location</label>
+        <input type="search" id="search" name="search" value="@Model.Search">
+    </div>
+    <div class="event-filter-field">
+        <label for="categoryId">Category</label>
+        <select id="categoryId" name="categoryId">
+            <option value="">All categories</option>
+            @foreach (var category in Model.Categories)
+            {
+                <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
+            }
+        </select>
+    </div>
+    <div class="event-filter-field">
+        <label for="pageSize">Events per page</label>
+        <select id="pageSize" name="pageSize">
+            @foreach (var size in Model.AllowedPageSizes)
+            {
+                <option value="@size" selected="@(Model.PageSize == size)">@size</option>
+            }
+        </select>
+    </div>
+    <div class="event-filter-actions">
+        <button type="submit">Apply filters</button>
+        <a asp-controller="Events" asp-action="Index" asp-route-pageSize="@Model.PageSize">Clear</a>
+    </div>
+</form>
+
+@if (Model.Events.Count == 0)
 {
-    <p class="event-empty">There are no upcoming published events to display.</p>
+    <p class="event-result-summary">@Model.TotalResults results</p>
+    <p class="event-empty">No upcoming published events match your filters.</p>
 }
 else
 {
+    <p class="event-result-summary">Showing @Model.FirstResult–@Model.LastResult of @Model.TotalResults results</p>
     <ul class="event-list">
-        @foreach (var campusEvent in Model)
+        @foreach (var campusEvent in Model.Events)
         {
             <li class="event-card">
                 <p class="event-category">@campusEvent.Category.Name</p>
@@ -32,4 +83,22 @@ else
             </li>
         }
     </ul>
+}
+
+@if (Model.TotalPages > 1 && Model.Events.Count > 0)
+{
+    <nav aria-label="Event results pages" class="event-pagination">
+        @foreach (var link in paginationLinks)
+        {
+            if (link.Available)
+            {
+                <a href="@PageUrl(link.Page)">@link.Label</a>
+            }
+            else
+            {
+                <span aria-disabled="true">@link.Label</span>
+            }
+        }
+        <span class="event-page-status">Page @Model.CurrentPage of @Model.TotalPages</span>
+    </nav>
 }
