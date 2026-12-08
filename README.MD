@@ -15,7 +15,8 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `src/CampusEvents/Models/` | Event, category, organizer, event status, and error view model |
 | `src/CampusEvents/Views/` | Razor views for Home, the event catalog and details, and shared pages |
 | `src/CampusEvents/wwwroot/` | Static CSS, JavaScript, and favicon |
-| `tests/CampusEvents.Tests/` | xUnit controller tests against SQL Server |
+| `tests/CampusEvents.Tests/` | xUnit controller and persistence tests against SQL Server |
+| `docs/lesson-02/` | Exercise write-ups and verification evidence |
 | `RTM.MD` | Historical Lesson 01 evidence and Lesson 02 verification |
 
 ## Requirements
@@ -58,7 +59,7 @@ Run `dotnet test` from the repository root with SQL Server Express running at `l
 
 Each test case uses `IsolatedSqlServerDatabase` to create a separate `CemsL02Test_<GUID>` database, apply the application's migrations with `MigrateAsync()`, and drop the database it created. `FakeTimeProvider` fixes the local time for the visibility checks, including events starting exactly at that time.
 
-On SQL Server Express, `dotnet test` reported 8 passed, 0 failed, and 0 skipped. Two catalog tests cover filtering, chronological order, the ID tie-breaker, and an empty result. Six details cases cover a visible event and 404 results for draft events, cancelled events, past events, events starting at the current time, and unknown IDs. `dotnet build` completed with 0 warnings and 0 errors. A server query after the run found zero `CemsL02Test_` databases.
+The final Lesson 02 build completed with 0 warnings and 0 errors. On SQL Server Express, `dotnet test` reported 9 passed, 0 failed, and 0 skipped. Two catalog tests cover filtering, chronological order, the ID tie-breaker, and an empty result. Six details cases cover a visible event and 404 results for draft events, cancelled events, past events, events starting at the current time, and unknown IDs. The persistence test verifies that SQL Server rejects capacity 0 under `CK_Events_CapacityPositive` and accepts capacity 1. A server query after the run found zero `CemsL02Test_` databases.
 
 ## Public event pages
 
@@ -68,4 +69,11 @@ Each event title links to `/Events/Details/{id}`. The details page shows the tit
 
 ## Development data
 
-On Development startup, the initializer adds the Campus Events Office organizer, the Academic, Social, and Career categories, and five sample events when the corresponding records are missing. It checks event titles within the seed organizer's records and preserves existing rows and dates. Dates are calculated from local time on insertion. The public sample events therefore age out of the catalog as their scheduled dates pass. SQL command logging is enabled in Development.
+On Development startup, the initializer adds the Campus Events Office organizer, the Academic, Social, and Career categories, and six sample events when the corresponding records are missing. Study Skills Workshop is a published Academic event with capacity 40. On insertion it starts at 16:00 local time, 60 days from the insertion date, and ends an hour later. The initializer checks event titles within the seed organizer's records and preserves existing rows and dates. The public sample events age out of the catalog as their scheduled dates pass. SQL command logging is enabled in Development.
+
+## Lesson 02 exercises
+
+1. [Persistence boundary](docs/lesson-02/persistence-boundary.md) diagrams the category and organizer relationships and traces published and draft requests through SQL and MVC.
+2. [Query inspection](docs/lesson-02/query-inspection.md) records `ToQueryString()` output and executed commands. Temporarily omitting the published-status filter in a copy added a draft and a cancelled event to the catalog. The original query was verified again immediately afterward.
+3. [Study Skills Workshop](docs/lesson-02/study-skills-workshop.md) records two startups in each disposable database, the browser verification, and the incident follow-up. The read-only follow-up found the five original events and one workshop in `CampusEventsDb`.
+4. [Automated result](docs/lesson-02/automated-result.md) records SQL Server's capacity check, the test fixture's database-name verification and cleanup, and the complementary migration scenario.

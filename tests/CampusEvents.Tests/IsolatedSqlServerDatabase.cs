@@ -1,18 +1,28 @@
 using CampusEvents.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Data.Common;
 
 namespace CampusEvents.Tests;
 
 internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 {
-    private IsolatedSqlServerDatabase(ApplicationDbContext context) => Context = context;
+    private readonly string databaseName;
+
+    private IsolatedSqlServerDatabase(ApplicationDbContext context, string databaseName)
+    {
+        Context = context;
+        this.databaseName = databaseName;
+    }
 
     public ApplicationDbContext Context { get; }
+    public string DatabaseName => databaseName;
 
     public static async Task<IsolatedSqlServerDatabase> CreateAsync()
     {
-        var databaseName = $"CemsL02Test_{Guid.NewGuid():N}";
+        const string prefix = "CemsL02Test_";
+        var databaseId = Guid.NewGuid();
+        var databaseName = $"{prefix}{databaseId:N}";
         var connectionString = new SqlConnectionStringBuilder
         {
             DataSource = @"localhost\SQLEXPRESS",
@@ -25,13 +35,18 @@ internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 
         await using var connection = new SqlConnection(connectionString.ConnectionString);
         await using var createDatabase = connection.CreateCommand();
-        createDatabase.CommandText = $"CREATE DATABASE [{databaseName}]";
+        if (!Guid.TryParseExact(databaseName[prefix.Length..], "N", out var parsedId) || parsedId != databaseId)
+        {
+            throw new InvalidOperationException("The temporary database name does not match the generated ID.");
+        }
+
+        createDatabase.CommandText = $"CREATE DATABASE {new SqlCommandBuilder().QuoteIdentifier(databaseName)}";
 
         connectionString.InitialCatalog = databaseName;
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlServer(connectionString.ConnectionString)
             .Options;
-        var database = new IsolatedSqlServerDatabase(new ApplicationDbContext(options));
+        var database = new IsolatedSqlServerDatabase(new ApplicationDbContext(options), databaseName);
 
         var created = false;
         try
@@ -39,7 +54,16 @@ internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
             await connection.OpenAsync();
             await createDatabase.ExecuteNonQueryAsync();
             created = true;
-            await database.Context.Database.MigrateAsync();
+            await database.Context.Database.OpenConnectionAsync();
+            try
+            {
+                await database.VerifyDatabaseAsync();
+                await database.Context.Database.MigrateAsync();
+            }
+            finally
+            {
+                await database.Context.Database.CloseConnectionAsync();
+            }
             return database;
         }
         catch
@@ -61,6 +85,24 @@ internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await using var context = Context;
+        VerifyName(context.Database.GetDbConnection().Database);
         await context.Database.EnsureDeletedAsync();
+    }
+
+    public async Task VerifyDatabaseAsync()
+    {
+        DbConnection connection = Context.Database.GetDbConnection();
+        VerifyName(connection.Database);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DB_NAME()";
+        VerifyName(await command.ExecuteScalarAsync() as string);
+    }
+
+    private void VerifyName(string? actualName)
+    {
+        if (!string.Equals(actualName, databaseName, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Expected the isolated database '{databaseName}'.");
+        }
     }
 }

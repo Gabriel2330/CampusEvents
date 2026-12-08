@@ -50,6 +50,8 @@ public static class DbInitializer
                 "Campus Library", "An evening of library research and study."),
             ("Career Networking Lunch", EventStatus.Published, 50, 12, 2, 120, "Career",
                 "Student Center", "A lunch for students to meet career professionals."),
+            ("Study Skills Workshop", EventStatus.Published, 60, 16, 1, 40, "Academic",
+                "Campus Library", "Practice time management, active recall, and planning a study schedule."),
             ("Welcome Mixer Planning Draft", EventStatus.Draft, 70, 15, 2, 80, "Social",
                 "Student Center", "A planning draft for the campus welcome mixer."),
             ("Outdoor Movie Night", EventStatus.Cancelled, 90, 20, 3, 200, "Social",
