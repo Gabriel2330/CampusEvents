@@ -83,6 +83,28 @@ public class EventsHttpTests(EventsHttpFixture fixture) : IClassFixture<EventsHt
     }
 
     [Fact]
+    public async Task Index_NextPreservesAmpersandInLocationSearch()
+    {
+        const string search = "Library & Learning";
+        using var first = await fixture.Client.GetAsync(
+            $"/Events?search={Uri.EscapeDataString(search)}&categoryId={fixture.AcademicId}&pageSize=25");
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var firstHtml = await first.Content.ReadAsStringAsync();
+        Assert.Contains("Showing 1–25 of 26 results", firstHtml);
+
+        var next = FindLink(firstHtml, "Next");
+        using var second = await fixture.Client.GetAsync(next);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var secondHtml = await second.Content.ReadAsStringAsync();
+        var summary = Regex.Match(secondHtml, "<p class=\"event-result-summary\">([^<]+)</p>").Groups[1].Value;
+        Assert.Equal("Showing 26–26 of 26 results", summary);
+        Assert.Contains("Study Skills Workshop 26", secondHtml);
+        Assert.DoesNotContain("Study Skills Workshop 27", secondHtml);
+        var nextUrl = new Uri(fixture.Client.BaseAddress!, next);
+        Assert.Equal(search, QueryHelpers.ParseQuery(nextUrl.Query)["search"].ToString());
+    }
+
+    [Fact]
     public async Task Index_WithNoMatchesReturnsOkWithoutRangeOrPagination()
     {
         using var response = await fixture.Client.GetAsync("/Events?search=NoMatch&page=99&pageSize=50");
@@ -146,6 +168,10 @@ public class EventsHttpFixture : IAsyncLifetime
         var workshops = Enumerable.Range(1, 52)
             .Select(number => CreateEvent($"Study Skills Workshop {number:D2}", academic, now.AddDays(number)))
             .ToArray();
+        foreach (var workshop in workshops.Take(26))
+        {
+            workshop.Location = "Library & Learning";
+        }
         var draft = CreateEvent("Draft Study Skills", academic, now.AddDays(1), EventStatus.Draft);
         var cancelled = CreateEvent("Cancelled Study Skills", academic, now.AddDays(1), EventStatus.Cancelled);
         var past = CreateEvent("Past Study Skills", academic, now.AddDays(-1));
