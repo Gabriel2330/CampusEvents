@@ -70,7 +70,15 @@ To exercise the organizer lifecycle, sign in as the configured Organizer and sel
 
 ## Automated tests
 
-Run `dotnet test` from the repository root with SQL Server Express running at `localhost\SQLEXPRESS` and a Windows account authorized to create and drop the test databases.
+Run `dotnet test` from the repository root. With `CEMS_TEST_SQLSERVER` unset, the fixture uses `localhost\SQLEXPRESS` and Windows integrated authentication. To use an authorized SQL Server instance, set `CEMS_TEST_SQLSERVER` to a SQL Server connection string that explicitly selects `master`. The account must be allowed to create and drop disposable catalogs.
+
+```powershell
+$env:CEMS_TEST_SQLSERVER = 'Server=.\SQLEXPRESS;Database=master;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+dotnet test
+Remove-Item Env:CEMS_TEST_SQLSERVER
+```
+
+The fixture rejects connection strings that select an application database or attach a file. It creates and migrates a separate GUID-named catalog for the tests and removes that catalog afterward. The full 157-test suite passed both with the default Express endpoint and with the example override. [Configuration verification](docs/lesson-07/verification.md#test-server-configuration-follow-up)
 
 The test suite uses `IsolatedSqlServerDatabase` to create temporary `CemsL02Test_<GUID>` databases, apply the application's migrations with `MigrateAsync()`, and drop the databases it creates. Controller and persistence tests create databases per case. The Lesson 03 HTTP integration fixture shares a seeded database across its cases. `FakeTimeProvider` fixes the local time for visibility checks, including events starting exactly at that time.
 

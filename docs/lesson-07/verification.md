@@ -10,6 +10,10 @@ On December 9, 2026, local and remote `lesson-06` matched `4dc51804bf23f618e8920
 
 `dotnet build` reported zero errors and warnings. The initial suite passed 156 cases, including all 133 inherited cases. The focused SQL Server run discovered and passed 18 cases for the migration upgrade, eligibility, unique and foreign-key failures, deadline equality, both Register/Edit orderings, and the two-session wait. The audit follow-up added `Mine_AnonymousGet_RedirectsToLogin`. The focused case passed and the final suite reported **157 passed, 0 failed, 0 skipped**. The new case asserts HTTP 302 to `/Account/Login` with `ReturnUrl=/Registrations/Mine`. [HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs)
 
+### Test-server configuration follow-up
+
+On December 9, 2026, the full suite passed **157 tests, 0 failed, 0 skipped** with `CEMS_TEST_SQLSERVER` unset and again with it set to a Windows-authenticated connection string targeting `.\SQLEXPRESS` and the `master` catalog. The override used a different endpoint spelling for the same local SQL Server Express instance. A focused negative probe with a non-master catalog was deliberately rejected during fixture configuration, before the fixture opened a connection. A final read-only catalog query found zero remaining disposable databases and no probe catalog. The fixture keeps its GUID-based catalog validation and cleanup. [SQL Server fixture](../../tests/CampusEvents.Tests/IsolatedSqlServerDatabase.cs)
+
 ## Manual checklist
 
 Headless Microsoft Edge 158.0.4370.61 drove the published app on December 9, 2026. The final browser sequence began at 00:25:02 UTC−04:00, after confirming SQL catalog `CemsL07Edge_0ba326f5c6954f008b9a054dfc9c9bda`. A separate SQL connection read committed rows. In that run IDs 7–9 and 11–13 had local start `2026-12-29 00:25:05`; event 10 started at `2026-12-08 22:25:05`. All started with zero registrations before scenario setup. Registration rows introduced directly for the anomalous or already-started cases were disposable fixtures.
