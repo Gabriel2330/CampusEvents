@@ -224,6 +224,9 @@ The [production-readiness register](docs/Production-Readiness.md) records operat
 | AC-008, NFR-REL-001 | Actual Release registration and cancellation requests survived separate process restarts, with fresh login and SQL checks. | Verified locally |
 | AC-009, NFR-SEC-005 | Handled outage and fault, bounded HTTP metadata and application-defined route labels for malformed and unknown paths. | Verified locally |
 | NFR-ACC-001–003, NFR-COM-001–002 | Two browsers, four actors, two widths, four input keys, focus and layout checks. | Verified for the sampled local matrix |
-| AC-012 | Audited ZIP/SHA-256 and repeatable handoff. Remote CI qualification, approved deployment and live acceptance have separate outstanding evidence. | Pending |
+| AC-010, Lesson 09 CI | Runs 48398039283 and 48402485430 passed all 207 original cases on isolated LocalDB. Run 48401390430 failed only on the temporary assertion; its TRX uploaded, while all Release steps were skipped. | Verified remotely; see [failure and recovery evidence](docs/lesson-09/remote-ci.md) |
+| AC-012 | Run 48402485430 published the Release ZIP and matching SHA-256. The negative publication gate is verified. Approved deployment and live acceptance remain outstanding. | Partial |
 
 [Final local observations, screenshots, test outcomes and outstanding controls](docs/lesson-09/closeout.md).
+
+[Remote CI observations and failure-gate plan](docs/lesson-09/remote-ci.md).

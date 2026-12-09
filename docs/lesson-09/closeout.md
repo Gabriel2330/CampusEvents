@@ -39,7 +39,7 @@ The captures show synthetic fixture pages. The full 16-image set is under ignore
 
 The [version probe](verify-asset-version.ps1) published a disposable source copy twice. A harmless CSS change moved the `site.css` version from `1Lj1XpUyUGjXgHMy4zLQgIGPxyNVmCMLqdQcdgnQt2M` to `ikC5m3XidVyeRSkiXHH56vj1Nj8onikMGjD_59XYoXA`. The `site.js` version remained `XIL_1pgAGAuld3z7CGi7sHiA5CBZ3a2rt4jemci-V0g`. The [Release probe](verify-release.ps1) additionally observed 200 with Brotli and 304 on conditional requests for both unmodified published assets.
 
-Local Release ZIP `artifacts/cems-release.zip`. SHA-256 `14fac06ed22412919dd06daba8b1a21953ff955187b0479cc9d0fd36739cfd7e`. The package startup, writes, restart, isolated outage and recovery were observed. GitHub Actions qualification and packaging still require a remote run.
+Local Release ZIP `artifacts/cems-release.zip`. SHA-256 `14fac06ed22412919dd06daba8b1a21953ff955187b0479cc9d0fd36739cfd7e`. The package startup, writes, restart, isolated outage and recovery were observed. The later [remote CI verification](remote-ci.md) records the separate GitHub-built candidate and its digest.
 
 The final Release build had zero warnings and errors. The cumulative TRX `artifacts/test-results/lesson09-closeout-verified.trx` records **207 passed, 0 failed, 0 skipped**. Comparing complete test case names against the previous 203-case TRX found **203 retained, 4 added, 0 missing**. The additions are the CR-005 HTTP matrix and three time-boundary cases. Recomputed SHA-256 matched the archive sidecar and the DLL inside the ZIP matched the tested Release DLL. A final read from SQL Server `master` found zero remaining browser, Release or xUnit catalogs from the audit naming families.
 
@@ -48,5 +48,5 @@ The same run recorded the classroom-scale HTTP check with 500 Events and 2,000 c
 ## Open decisions
 
 - **Institutional.** CR-005 approval, campus time zone and DST policy, account/session governance, logging sink and retention, key custody, backup/restore authority and RPO/RTO. The tabletop plan is ready, and institutional participants and approvals have not been recorded.
-- **Lesson 09 CI.** Hosted CI run, deliberate failing test and proof that no Release ZIP is published on failure, successful follow-up run, branch protection and recorded workflow URL.
+- **Lesson 09 CI.** Positive hosted CI, TRX-on-failure and Release publication gate, followed by a successful recovery run, are verified in [remote CI evidence](remote-ci.md). Branch protection remains to be configured or confirmed.
 - **Final deployment and delivery.** Approved hosting, deployment principal and CD, URL, migration and smoke evidence, host TLS/proxy/cookie/key checks, live UC-001–008 and the two Capstone videos.

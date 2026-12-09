@@ -15,10 +15,10 @@ Lesson 09 v4.0.0, revision 2026.11.29.4. Baseline `a43aef21d063e198d5b4a5fdfd031
 | AC-007, UC-007–008, FR-ADM-001–007 | Identity role membership, Category boundaries, all-owner/all-status SQL query, bounded 10/25/50 list, stable order, refusal and retained page after cancellation. Historical and current browser evidence. | Local slice |
 | AC-008, NFR-REL-001 | SQL persistence and fresh context reads, browser refresh and fresh sign-in. Local Release restart preserved the seeded Event. Hosted restart, redeployment and session continuity await the approved host. | Local slice |
 | AC-009, SRS §11, NFR-SEC-005 | Inherited validation and business/authorization refusal coverage. `Home/Error` returns 500 directly or on exception re-execution. Test-only POST fault exercises the actual handler. | Local slice |
-| AC-010 | xUnit SQL Server and authenticated HTTP suites exercise capacity, authorization and Lesson 09 additions. See execution record below. | Local slice |
+| AC-010 | xUnit SQL Server and authenticated HTTP suites exercise capacity, authorization and Lesson 09 additions. Runs 48398039283 and 48402485430 passed all 207 original cases; failure run 48401390430 recorded the single intentional failure in TRX. | Verified locally and in CI |
 | AC-011, NFR-SEC-001–004, NFR-USA-001–004, NFR-ACC-001–003, NFR-COM-001–002 | Identity, protected forms, direct route tests, labels, headings, native keyboard controls and narrow layout. Deployment configuration and full acceptance remain open. | Partial |
 | NFR-PER-001 | Local SQL Server HTTP measurements at 500 Events and 2,000 current registrations. Course-approved environment confirmation remains pending. | Partial |
-| AC-012 | CI configured and local candidate procedure ready. Workflow run, negative CI gate observation, approved host, database migration, URL and live smoke evidence await authorized follow-up. | Pending |
+| AC-012 | Remote CI verified the failed-test publication gate and the successful recovery Release package and SHA-256. Approved host, database migration, URL and live smoke evidence remain outstanding. | Partial |
 | AC-013 | [README](../README.MD), [Release SOP](Operations-SOP.md), [production readiness](Production-Readiness.md), [recovery procedure](Recovery-and-Incident-Response.md). | Documented |
 
 ## Verification and exercises
@@ -62,5 +62,9 @@ The [final local closeout record](lesson-09/closeout.md) updates the earlier sta
 | Schedule time | Explicit Production zone required. Isolated handlers use fixed UTC−04; published loopback rehearsal used UTC. Formal campus zone, DST treatment and host confirmation are pending. |
 | Browser, accessibility and performance | Two browsers and laptop/mobile widths exercised. Local classroom-scale measurement recorded. Course environment approval and host-dependent behavior remain pending. |
 | Configuration, privilege, data and recovery | Procedures, five authorities and data inventory documented. Runtime permission and outage exercises executed locally. Production configuration, custody, retention, backups and RPO/RTO require institutional decisions. |
-| README, RTM, operational handoff and local Release | Local package, SHA-256, smoke and restart evidence recorded. CI YAML locally reviewed. GitHub Actions run, branch protection and negative publication gate are unobserved under the current no-commit/no-push constraint. |
+| README, RTM, operational handoff and Release | Local package, smoke and restart evidence recorded. Remote runs 48398039283 and 48402485430 passed and published checked artifacts; run 48401390430 verified TRX retention and skipped Release publication on failure. Branch protection remains unconfirmed. |
 | Capstone delivery | Approved host, CD workflow with protected deployment identity, live URL and UC-001–008, deployment evidence and video deliverables are reserved for final delivery. |
+
+## Remote CI evidence
+
+[Run 48398039283, attempt 1](https://github.com/Gabriel2330/CampusEvents/actions/runs/48398039283) succeeded. Its downloaded TRX contained 207 passed, zero failed, zero omitted, and its Release SHA-256 matched CI. Failure run [48401390430](https://github.com/Gabriel2330/CampusEvents/actions/runs/48401390430) retained the TRX after the intentional assertion failed and skipped all Release steps. Recovery run [48402485430](https://github.com/Gabriel2330/CampusEvents/actions/runs/48402485430) passed the same 207 named cases and published a Release ZIP whose internal SHA-256 matched the workflow checksum. The draft PR closed without merge. See [granular artifact and step evidence](lesson-09/remote-ci.md).
