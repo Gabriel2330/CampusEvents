@@ -15,4 +15,5 @@ public class Event
     public Category Category { get; set; } = null!;
     public string OrganizerId { get; set; } = string.Empty;
     public ApplicationUser Organizer { get; set; } = null!;
+    public ICollection<Registration> Registrations { get; } = new List<Registration>();
 }

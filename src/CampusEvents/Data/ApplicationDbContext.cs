@@ -9,6 +9,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Event> Events => Set<Event>();
+    public DbSet<Registration> Registrations => Set<Registration>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,6 +49,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .WithMany(x => x.OrganizedEvents)
                 .HasForeignKey(x => x.OrganizerId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Registration>(registration =>
+        {
+            registration.HasOne(row => row.Event).WithMany(item => item.Registrations)
+                .HasForeignKey(row => row.EventId).OnDelete(DeleteBehavior.Restrict);
+            registration.HasOne(row => row.User).WithMany(user => user.Registrations)
+                .HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Restrict);
+            registration.HasIndex(row => row.EventId);
+            registration.HasIndex(row => new { row.UserId, row.EventId }).IsUnique();
         });
     }
 }

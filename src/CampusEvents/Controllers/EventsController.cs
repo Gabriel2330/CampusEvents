@@ -232,8 +232,16 @@ public class EventsController(
         }
 
         await ValidateCategoryAsync(model, cancellationToken);
+        if (campusEvent.Status == EventStatus.Published && model.Capacity is int capacity)
+        {
+            var count = await db.Registrations.CountAsync(row => row.EventId == id, cancellationToken);
+            if (capacity < count)
+                ModelState.AddModelError(nameof(model.Capacity),
+                    $"Capacity cannot be lower than the current registration count ({count}).");
+        }
         if (!ModelState.IsValid)
         {
+            await transaction.RollbackAsync(cancellationToken);
             await PopulateCategoryOptionsAsync(model, cancellationToken);
             return View(model);
         }
@@ -374,6 +382,12 @@ public class EventsController(
             return RedirectToAction(nameof(Manage));
         }
 
+        if (await db.Registrations.AnyAsync(row => row.EventId == id, cancellationToken))
+        {
+            TempData["ErrorMessage"] = "This Draft Event cannot be deleted while current Registrations exist.";
+            return RedirectToAction(nameof(Manage));
+        }
+
         db.Events.Remove(campusEvent);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -392,7 +406,15 @@ public class EventsController(
                 (campusEvent.Status == EventStatus.Published || campusEvent.Status == EventStatus.Cancelled),
                 cancellationToken);
 
-        return campusEvent is null ? EventNotFound() : View(campusEvent);
+        if (campusEvent is null)
+            return EventNotFound();
+
+        var registrations = db.Registrations.Where(row => row.EventId == id);
+        var count = await registrations.CountAsync(cancellationToken);
+        var userId = User?.Identity?.IsAuthenticated == true ? userManager.GetUserId(User) : null;
+        var registered = userId is not null &&
+            await registrations.AnyAsync(row => row.UserId == userId, cancellationToken);
+        return View(new EventDetailsViewModel(campusEvent, count, Math.Max(0, campusEvent.Capacity - count), registered));
     }
 
     private NotFoundResult EventNotFound() => NotFound();
@@ -406,7 +428,7 @@ public class EventsController(
     // The caller holds a transaction so the event stays eligible through the write.
     private Task<Event?> FindOwnedEventForUpdateAsync(int id, string organizerId, CancellationToken cancellationToken) =>
         db.Events
-            .FromSqlInterpolated($"SELECT * FROM [dbo].[Events] WITH (UPDLOCK) WHERE [Id] = {id} AND [OrganizerId] = {organizerId}")
+            .FromSqlInterpolated($"SELECT * FROM [dbo].[Events] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id} AND [OrganizerId] = {organizerId}")
             .SingleOrDefaultAsync(cancellationToken);
 
     private IQueryable<Event> OwnedDraft(int id, string organizerId) =>

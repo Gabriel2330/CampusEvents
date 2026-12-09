@@ -306,7 +306,11 @@ public class EventsControllerTests
         if (visible)
         {
             var view = Assert.IsType<ViewResult>(result);
-            var campusEvent = Assert.IsType<Event>(view.Model);
+            var details = Assert.IsType<EventDetailsViewModel>(view.Model);
+            var campusEvent = details.EventItem;
+            Assert.Equal(0, details.CurrentRegistrationCount);
+            Assert.Equal(campusEvent.Capacity, details.RemainingCapacity);
+            Assert.False(details.IsCurrentUserRegistered);
             Assert.Equal(requestedId, campusEvent.Id);
             Assert.Equal("Academic", campusEvent.Category.Name);
             Assert.Equal("Events Office", campusEvent.Organizer.DisplayName);
@@ -316,6 +320,34 @@ public class EventsControllerTests
             Assert.Equal(404, Assert.IsType<NotFoundResult>(result).StatusCode);
         }
 
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task Details_PublishedEvent_ProvidesCurrentAvailabilityModel()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        var db = database.Context;
+        var item = new Event
+        {
+            Title = "Live availability", Description = "Fixture", Location = "Hall",
+            StartDateTime = LocalNow.AddHours(1), EndDateTime = LocalNow.AddHours(2),
+            CreatedAt = LocalNow, Capacity = 2, Status = EventStatus.Published,
+            Category = new Category { Name = "Academic" },
+            Organizer = new ApplicationUser { Id = "capacity-owner", DisplayName = "Events Office" }
+        };
+        item.Registrations.Add(new Registration { User = new ApplicationUser { Id = "capacity-participant",
+            DisplayName = "Participant" }, CreatedAt = LocalNow });
+        db.Events.Add(item);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var view = Assert.IsType<ViewResult>(await CreateController(db).Details(item.Id));
+        var details = Assert.IsType<EventDetailsViewModel>(view.Model);
+        Assert.Equal(item.Id, details.EventItem.Id);
+        Assert.Equal(1, details.CurrentRegistrationCount);
+        Assert.Equal(1, details.RemainingCapacity);
+        Assert.False(details.IsCurrentUserRegistered);
         Assert.Empty(db.ChangeTracker.Entries());
     }
 

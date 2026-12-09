@@ -287,6 +287,10 @@ a {
   background: #f7faff;
 }
 
+.registration-list {
+  grid-template-columns: 1fr;
+}
+
 .event-meta {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

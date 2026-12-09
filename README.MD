@@ -9,9 +9,9 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `CampusEvents.slnx` | Solution containing the web app and test project |
 | `dotnet-tools.json` | Local manifest for `dotnet-ef` |
 | `src/CampusEvents/` | ASP.NET Core MVC web app, startup configuration, and launch profiles |
-| `src/CampusEvents/Controllers/` | Home, Events, Account, and Participant controllers |
+| `src/CampusEvents/Controllers/` | Home, Events, Account, Participant, and Registrations controllers |
 | `src/CampusEvents/Data/` | EF Core Identity context and Development seeders |
-| `src/CampusEvents/Migrations/` | `InitialCreate`, `AddIdentityAuthentication`, and the EF Core model snapshot |
+| `src/CampusEvents/Migrations/` | Event, Identity, and Registration migrations and the EF Core model snapshot |
 | `src/CampusEvents/Models/` | Event, category, application user, role names, event status, and error view model |
 | `src/CampusEvents/ViewModels/` | Catalog search, pagination, request errors, registration, login, and organizer event input |
 | `src/CampusEvents/Views/` | Razor views for Home, Events, Account, Participant, and shared pages |
@@ -22,11 +22,12 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `docs/lesson-04/` | Identity migration, seeding, account tests, Edge verification, and User Secrets |
 | `docs/lesson-05/` | Organizer management, event forms, regression checks, and guided exercises |
 | `docs/lesson-06/` | Event lifecycle, manual verification, and guided exercises |
-| `RTM.MD` | Lessons 01 through 06 verification evidence |
+| `docs/lesson-07/` | Participant registration, SQL Server concurrency, and verification |
+| `RTM.MD` | Lessons 01 through 07 verification evidence |
 
 ## Requirements
 
-- Git to work with the `lesson-06` branch.
+- Git to work with the `lesson-07` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
 - The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
@@ -36,19 +37,19 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 Run the following commands from the root of the local repository in PowerShell.
 
 ```powershell
-git switch lesson-06
+git switch lesson-07
 dotnet restore CampusEvents.slnx
 dotnet tool restore
 ```
 
-Select a dedicated Lesson 06 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
+Select a dedicated Lesson 07 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
 
 ```powershell
-$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson06Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson07Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 dotnet user-secrets set 'ConnectionStrings:DefaultConnection' $connection --project src/CampusEvents/CampusEvents.csproj
 ```
 
-Confirm the selected catalog and review its migration history if it already exists. Apply `InitialCreate` and `AddIdentityAuthentication` before starting in Development. The explicit migration connection targets the selected catalog. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
+Confirm the selected catalog and review its migration history if it already exists. Apply `InitialCreate`, `AddIdentityAuthentication`, and `AddParticipantRegistrations` to the dedicated catalog before starting in Development. The explicit migration connection targets the selected catalog. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
 
 ```powershell
 $previousConnection = $env:ConnectionStrings__DefaultConnection
@@ -181,3 +182,15 @@ The registration-count conditions for Draft deletion and Published capacity chan
 4. [Forged ownership](docs/lesson-06/forged-ownership.md)
 5. [Feedback and accessibility](docs/lesson-06/feedback-accessibility.md)
 6. [Registration invariants](docs/lesson-06/registration-invariants.md)
+
+## Lesson 07 — Participant Registration, Capacity, and Reliability
+
+Authenticated users can register for a future Published Event, see their current Registrations, and cancel their own Registration before start. Event Details derives current and remaining places from SQL data, keeps direct access to Cancelled Events, and provides Login to Register to eligible visitors. Register and Cancel use antiforgery-protected POST with server-derived identity.
+
+The registration schema enforces restricted foreign keys and one current row per User/Event pair. Register, Published Edit and Draft deletion use transactions and compatible Event-row locks. A full Event refuses more registrations. Published Edit refuses capacity below the current count, and Draft deletion refuses an Event with any current Registration. The principal database migration awaits authorization. Publish/Cancel lifecycle coordination and the Registration cancellation versus start-time Edit race remain reserved for Lesson 09.
+
+SQL Server and browser evidence includes one successful last-seat attempt, both ordered outcomes for Register versus capacity reduction, and a direct observation of a blocked SQL session resuming after COMMIT. [Manual checklist, automated evidence, and five guided exercises](docs/lesson-07/verification.md) · [Traceability](RTM.MD#lesson-07-evidence)
+
+The December 9, 2026 build completed with zero errors and warnings. The isolated SQL Server suite passed **157 tests**, with zero failures and skips. It retains all 156 previous cases and adds an anonymous Mine request that redirects to Login with the original return URL.
+
+The Edge audit follow-up captured the two owner-scoped My Registrations lists, checked the seven retained Edit fields and category options after a refused capacity reduction, and compared SQL before and after a valid Published edit. At 1366 and 320 px, keyboard-only navigation opened Mine and activated Cancel with visible focus and one persisted row removed per action. Spoken screen-reader feedback remains unverified. [Audit follow-up and captures](docs/lesson-07/verification.md#audit-follow-up)

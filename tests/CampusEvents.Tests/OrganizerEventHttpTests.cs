@@ -4,6 +4,7 @@ using CampusEvents.Data;
 using CampusEvents.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
@@ -1092,7 +1093,295 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         }
     }
 
-    private async Task<Event> SeedEventAsync(EventStatus status, bool foreignOwner = false, DateTime? start = null)
+    [Fact]
+    public async Task Mine_AnonymousGet_RedirectsToLogin()
+    {
+        using var client = fixture.CreateClient();
+        using var response = await client.GetAsync("/Registrations/Mine");
+        AssertLoginChallenge(response, "/Registrations/Mine");
+    }
+
+    [Fact]
+    public async Task Register_ValidPost_PersistsAndConfirms()
+    {
+        var item = await SeedEventAsync(EventStatus.Published, capacity: 2);
+        using var client = fixture.CreateClient();
+        var actor = await SignInParticipantAsync(client);
+        var details = $"/Events/Details/{item.Id}";
+        var token = ReadToken(await client.GetStringAsync(details));
+        using var post = await PostAsync(client, $"/Registrations/Register/{item.Id}",
+            new() { ["__RequestVerificationToken"] = token, ["UserId"] = "forged" });
+        AssertRedirect(post, details);
+        var page = await client.GetStringAsync(details);
+        Assert.Contains("Registration confirmed.", page);
+        Assert.Matches("Current registrations</dt>\\s*<dd>1</dd>", page);
+        Assert.Matches("Remaining capacity</dt>\\s*<dd>1</dd>", page);
+        Assert.Equal(actor, Assert.Single(await RegistrationRowsAsync(item.Id)).UserId);
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Draft, false)]
+    [InlineData(EventStatus.Cancelled, false)]
+    [InlineData(EventStatus.Published, true)]
+    public async Task Register_UnavailableEvents_ReturnToCatalog(EventStatus status, bool atStart)
+    {
+        var now = fixture.Services.GetRequiredService<TimeProvider>().GetLocalNow().DateTime;
+        var item = await SeedEventAsync(status, start: atStart ? now : null);
+        using var client = fixture.CreateClient();
+        await SignInParticipantAsync(client);
+        using var response = await ParticipantPostAsync(client, $"Register/{item.Id}");
+        AssertRedirect(response, "/Events");
+        Assert.Contains("Registration is unavailable for this Event.", await client.GetStringAsync("/Events"));
+        Assert.Empty(await RegistrationRowsAsync(item.Id));
+        if (status == EventStatus.Draft)
+        {
+            using var details = await client.GetAsync($"/Events/Details/{item.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData("Register")]
+    [InlineData("Cancel")]
+    public async Task RegistrationPost_RequiresAuthenticationAndAntiforgery(string action)
+    {
+        var item = await SeedEventAsync(EventStatus.Published);
+        using var participant = fixture.CreateClient();
+        var user = await SignInParticipantAsync(participant);
+        var id = action == "Cancel" ? await InsertRegistrationAsync(user, item.Id) : item.Id;
+        var before = await RegistrationRowsAsync(item.Id);
+        var path = $"/Registrations/{action}/{id}";
+        using var visitor = fixture.CreateClient();
+        using var challenge = await PostAsync(visitor, path, new());
+        AssertLoginChallenge(challenge, path);
+        using var tokenless = await PostAsync(participant, path, new());
+        Assert.Equal(HttpStatusCode.BadRequest, tokenless.StatusCode);
+        Assert.Equivalent(before, await RegistrationRowsAsync(item.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Published, false)]
+    [InlineData(EventStatus.Published, true)]
+    [InlineData(EventStatus.Cancelled, false)]
+    public async Task OwnCancellation_DoesNotDeleteAnotherUsersRegistration(EventStatus status, bool atStart)
+    {
+        var now = fixture.Services.GetRequiredService<TimeProvider>().GetLocalNow().DateTime;
+        var item = await SeedEventAsync(status, start: atStart ? now : null);
+        var secondEvent = await SeedEventAsync(EventStatus.Published);
+        using var first = fixture.CreateClient();
+        using var second = fixture.CreateClient();
+        var ownId = await InsertRegistrationAsync(await SignInParticipantAsync(first), item.Id);
+        var foreignId = await InsertRegistrationAsync(await SignInParticipantAsync(second), secondEvent.Id);
+        var mine = await first.GetStringAsync("/Registrations/Mine");
+        Assert.Contains(item.Title, mine);
+        Assert.DoesNotContain(secondEvent.Title, mine);
+        var before = await RegistrationRowsAsync(item.Id);
+        var foreignBefore = await RegistrationRowsAsync(secondEvent.Id);
+        using var forged = await ParticipantPostAsync(first, $"Cancel/{foreignId}");
+        Assert.Equal(HttpStatusCode.NotFound, forged.StatusCode);
+        using var own = await ParticipantPostAsync(first, $"Cancel/{ownId}");
+        AssertRedirect(own, "/Registrations/Mine");
+        mine = await first.GetStringAsync("/Registrations/Mine");
+        if (atStart)
+        {
+            Assert.Contains("only before the Event begins", mine);
+            Assert.Equivalent(before, await RegistrationRowsAsync(item.Id), strict: true);
+        }
+        else
+        {
+            Assert.Contains("Your Registration was cancelled", mine);
+            Assert.Empty(await RegistrationRowsAsync(item.Id));
+            Assert.Matches("Current registrations</dt>\\s*<dd>0</dd>", await first.GetStringAsync($"/Events/Details/{item.Id}"));
+        }
+        Assert.Equivalent(foreignBefore, await RegistrationRowsAsync(secondEvent.Id), strict: true);
+    }
+
+    [Fact]
+    public async Task DraftDelete_WithRegistration_IsRefused()
+    {
+        var draft = await SeedEventAsync(EventStatus.Draft);
+        await InsertRegistrationAsync(draft.OrganizerId, draft.Id);
+        var before = await RegistrationRowsAsync(draft.Id);
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var token = ReadToken(await organizer.GetStringAsync($"/Events/Delete/{draft.Id}"));
+        using var response = await PostAsync(organizer, $"/Events/DeleteConfirmed/{draft.Id}",
+            new() { ["__RequestVerificationToken"] = token });
+        AssertRedirect(response, "/Events/Manage");
+        Assert.Contains("cannot be deleted while current Registrations exist", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+        Assert.Equivalent(before, await RegistrationRowsAsync(draft.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData("register-first")]
+    [InlineData("edit-first")]
+    [InlineData("competing")]
+    public async Task RegisterAndCapacityEdit_PreserveInvariant(string order)
+    {
+        var item = await SeedEventAsync(EventStatus.Published, capacity: 2);
+        await InsertRegistrationAsync(item.OrganizerId, item.Id);
+        using var participant = fixture.CreateClient();
+        await SignInParticipantAsync(participant);
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var path = $"/Events/Edit/{item.Id}";
+        var fields = EventFormValues(item.Title, item.CategoryId, ReadToken(await organizer.GetStringAsync(path)));
+        fields["Capacity"] = "1";
+        var registerFields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadToken(await participant.GetStringAsync("/Participant"))
+        };
+        Task<HttpResponseMessage> Register() => PostAsync(participant, $"/Registrations/Register/{item.Id}", registerFields);
+        Task<HttpResponseMessage> Edit() => PostAsync(organizer, path, fields);
+        HttpResponseMessage edit;
+        HttpResponseMessage register;
+        if (order == "register-first")
+        {
+            register = await Register();
+            edit = await Edit();
+        }
+        else if (order == "edit-first")
+        {
+            edit = await Edit();
+            register = await Register();
+        }
+        else
+        {
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<HttpResponseMessage> Go(Func<Task<HttpResponseMessage>> send)
+            {
+                await start.Task;
+                return await send();
+            }
+            var competitors = new[] { Go(Register), Go(Edit) };
+            start.SetResult();
+            var results = await Task.WhenAll(competitors);
+            register = results[0];
+            edit = results[1];
+        }
+
+        using (register)
+        using (edit)
+        {
+            var saved = await ReadEventAsync(item.Id);
+            var count = (await RegistrationRowsAsync(item.Id)).Count;
+            Assert.Equal(saved.Capacity, count);
+            Assert.InRange(count, 1, 2);
+            if (order == "register-first") Assert.Equal(2, count);
+            if (order == "edit-first") Assert.Equal(1, count);
+            AssertRedirect(register, $"/Events/Details/{item.Id}");
+            var feedback = await participant.GetStringAsync($"/Events/Details/{item.Id}");
+            if (count == 2)
+            {
+                Assert.Contains("Registration confirmed.", feedback);
+                Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+                var html = await edit.Content.ReadAsStringAsync();
+                Assert.Contains("Capacity cannot be lower than the current registration count (2).", html);
+                Assert.Contains(">Academic</option>", html);
+                Assert.Equivalent(item, saved, strict: true);
+            }
+            else
+            {
+                Assert.Contains("No places are currently available.", feedback);
+                AssertRedirect(edit, "/Events/Manage");
+                Assert.Equal(item.OrganizerId, saved.OrganizerId);
+                Assert.Equal(item.Status, saved.Status);
+            }
+            output.WriteLine($"{order}: capacity={saved.Capacity}, count={count}, Register={(int)register.StatusCode}, Edit={(int)edit.StatusCode}.");
+        }
+    }
+
+    [Fact]
+    public async Task Register_WaitsForSqlSessionHoldingEventLock()
+    {
+        var item = await SeedEventAsync(EventStatus.Published, capacity: 1);
+        using var client = fixture.CreateClient();
+        await SignInParticipantAsync(client);
+        var fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadToken(await client.GetStringAsync("/Participant"))
+        };
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var connection = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString();
+        await using var blocker = new SqlConnection(connection);
+        await blocker.OpenAsync();
+        await using var transaction = (SqlTransaction)await blocker.BeginTransactionAsync();
+        await using var hold = blocker.CreateCommand();
+        hold.Transaction = transaction;
+        hold.CommandText = "SELECT Id FROM dbo.Events WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id";
+        hold.Parameters.AddWithValue("@id", item.Id);
+        Assert.Equal(item.Id, await hold.ExecuteScalarAsync());
+        var request = PostAsync(client, $"/Registrations/Register/{item.Id}", fields);
+        await using var observer = new SqlConnection(connection);
+        await observer.OpenAsync();
+        await using var query = observer.CreateCommand();
+        query.CommandText = """
+            SELECT TOP (1) CONCAT(session_id, ':', wait_type)
+            FROM sys.dm_exec_requests
+            WHERE blocking_session_id = @blocker AND database_id = DB_ID() AND wait_type LIKE 'LCK[_]%'
+            """;
+        query.Parameters.AddWithValue("@blocker", blocker.ServerProcessId);
+        string? waiter = null;
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        try
+        {
+            while (DateTime.UtcNow < deadline && !request.IsCompleted)
+            {
+                waiter = (string?)await query.ExecuteScalarAsync();
+                if (waiter is not null) break;
+                await Task.Delay(50);
+            }
+        }
+        finally
+        {
+            await transaction.CommitAsync();
+        }
+        using var response = await request;
+        Assert.NotNull(waiter);
+        AssertRedirect(response, $"/Events/Details/{item.Id}");
+        Assert.Contains("Registration confirmed.", await client.GetStringAsync($"/Events/Details/{item.Id}"));
+        var rows = await RegistrationRowsAsync(item.Id);
+        Assert.Single(rows);
+        output.WriteLine($"Event {item.Id}: blocker={blocker.ServerProcessId}; waiter={waiter}; COMMIT released HTTP {(int)response.StatusCode}; count={rows.Count}, capacity={item.Capacity}.");
+    }
+
+    private async Task<string> SignInParticipantAsync(HttpClient client)
+    {
+        var email = NewEmail();
+        var password = AuthenticationHttpFixture.NewPassword();
+        using var register = await RegisterAsync(client, email, password, password);
+        AssertRedirect(register, "/Events");
+        using var login = await LoginAsync(client, email, password);
+        AssertRedirect(login, "/Events");
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        return Assert.IsType<ApplicationUser>(await users.FindByEmailAsync(email)).Id;
+    }
+
+    private async Task<HttpResponseMessage> ParticipantPostAsync(HttpClient client, string command) =>
+        await PostAsync(client, $"/Registrations/{command}",
+            new() { ["__RequestVerificationToken"] = ReadToken(await client.GetStringAsync("/Participant")) });
+
+    private async Task<int> InsertRegistrationAsync(string userId, int eventId)
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var row = new Registration { UserId = userId, EventId = eventId,
+            CreatedAt = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetLocalNow().DateTime };
+        db.Add(row);
+        await db.SaveChangesAsync();
+        return row.Id;
+    }
+
+    private async Task<List<Registration>> RegistrationRowsAsync(int eventId)
+    {
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await db.Registrations.AsNoTracking().Where(row => row.EventId == eventId).OrderBy(row => row.Id).ToListAsync();
+    }
+
+    private async Task<Event> SeedEventAsync(EventStatus status, bool foreignOwner = false, DateTime? start = null, int capacity = 35)
     {
         await using var scope = fixture.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -1116,7 +1405,7 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
             StartDateTime = startDateTime,
             EndDateTime = startDateTime.AddHours(1),
             CreatedAt = new DateTime(2026, 12, 8, 13, 0, 0),
-            Capacity = 35,
+            Capacity = capacity,
             CategoryId = await db.Categories.Where(category => category.Name == "Academic").Select(category => category.Id).SingleAsync(),
             OrganizerId = organizerId,
             Status = status
