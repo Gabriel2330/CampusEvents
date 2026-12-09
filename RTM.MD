@@ -210,3 +210,20 @@ The table applies to the Lesson 08 v2.4.0 slice on the `7e79d9d` baseline. Resul
 | BR-AUT-001, FR-ACC-006, AC-005–007, AC-009–010, SRS §10.1 | [HTTP tests](tests/CampusEvents.Tests/Lesson08HttpTests.cs), [Category tests](tests/CampusEvents.Tests/Lesson08CategoryTests.cs) | Cross-role and ownership boundaries, antiforgery responses, controlled feedback and fresh-context persistence checks supported by the cumulative suite. | VERIFIED FOR LESSON SLICE |
 | Handout accessibility spot check | [Edge walkthrough](docs/lesson-08/edge/verify.mjs), [verification](docs/lesson-08/verification.md) | At 320 px, Tab and Enter reached the dual-role links and return path, Category forms and confirmation. Edge resolved `aria-describedby` to visible Create/Edit errors. Spoken screen-reader output was not executed. | VERIFIED FOR LESSON SLICE |
 | Deployment database and course closeout | [Verification limits](docs/lesson-08/verification.md#failed-attempts-and-scope-limits) | The migration ran only on isolated SQL Server catalogs. `CampusEventsDb` was not migrated. Staging, commit and push were outside scope. | NOT EXECUTED |
+
+## Lesson 09 evidence
+
+The [Project 1 traceability and acceptance record](docs/Project1-Traceability.md) maps UC-001–008, AC-001–013, all FR and BR families, the NFR families and CR-005 to current source, executed observations and outstanding acceptance checks. The earlier rows above retain their original lesson and execution context. The SRS source is the supplied v1.4.0 handout, which marks CR-005 pending formal approval.
+
+The [production-readiness register](docs/Production-Readiness.md) records operational controls alongside the SRS. The [Release SOP](docs/Operations-SOP.md) and [recovery procedures](docs/Recovery-and-Incident-Response.md) carry the evidence and approvals required for the final handoff.
+
+| Closeout reference | Observed evidence | Status |
+| --- | --- | --- |
+| CR-005, BR-AUT-002, FR-EVT-006/007/009/011, FR-ADM-003/004 | Dual-role Organizer requests returned 404 with unchanged Events and registrations. Administrator cancellation returned 302 with pagination retained and SQL showed only the intended status change. | Verified locally; CR approval pending |
+| AC-004/005, BR-REG-003–006, NFR-REL-002/003 | Controlled SQL waits, both response outcomes and persisted invariants in both orders of each of five schedules. | Verified locally |
+| AC-008, NFR-REL-001 | Actual Release registration and cancellation requests survived separate process restarts, with fresh login and SQL checks. | Verified locally |
+| AC-009, NFR-SEC-005 | Handled outage and fault, bounded HTTP metadata and application-defined route labels for malformed and unknown paths. | Verified locally |
+| NFR-ACC-001–003, NFR-COM-001–002 | Two browsers, four actors, two widths, four input keys, focus and layout checks. | Verified for the sampled local matrix |
+| AC-012 | Audited ZIP/SHA-256 and repeatable handoff. Remote CI qualification, approved deployment and live acceptance have separate outstanding evidence. | Pending |
+
+[Final local observations, screenshots, test outcomes and outstanding controls](docs/lesson-09/closeout.md).

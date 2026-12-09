@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -83,9 +83,9 @@ try {
       await expr('location.href === ' + JSON.stringify(expectedUrl) + ' && document.readyState === "complete"'), expectedUrl);
     return documentResponse.status;
   };
-  const key = async (name, code, vk) => {
-    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: name, code, windowsVirtualKeyCode: vk, text: name === 'Enter' ? String.fromCharCode(13) : undefined});
-    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: name, code, windowsVirtualKeyCode: vk});
+  const key = async (name, code, vk, modifiers = 0) => {
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: name, code, windowsVirtualKeyCode: vk, modifiers, text: name === 'Enter' ? String.fromCharCode(13) : undefined});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: name, code, windowsVirtualKeyCode: vk, modifiers});
   };
   const tabTo = async selector => {
     for (let i = 0; i < 120; i++) {
@@ -390,6 +390,53 @@ try {
   const deleteAction=await expr('new URL(document.querySelector("main .confirmation-panel form, main form[action^=\\"/Events/Delete\\"]").action).pathname');
   redirect(await request(deleteAction,{}),'/Events/Manage'); assert.equal(idOf('Edge Deletable'),0);
   console.log('Edge regression: catalog search/category and 10/25/50, Cancelled Details, Organizer Create/Edit/Publish/Cancel/Delete id='+lifecycle+'/'+deletable+'; narrow 320px layout, label, keyboard focus and Privacy verified');
+
+  const evidenceDir = process.env.CEMS_A11Y_EVIDENCE;
+  if (evidenceDir) {
+    await mkdir(evidenceDir, { recursive: true });
+    const browserName = version.Browser.split('/')[0];
+    for (const [actor, email, password, destination, pages] of [
+      ['visitor', null, null, '/Account/Login', ['/Account/Register', '/Events']],
+      ['participant', account.a, participantPassword, '/Registrations/Mine', ['/Participant', '/Events/Details/'+owned]],
+      ['organizer', ownerEmail, ownerPassword, '/Events/Manage', ['/Events/Create', '/Events/Registrations/'+owned]],
+      ['administrator', adminEmail, adminPassword, '/Admin', ['/Admin/Events', '/AdminCategories/Create', '/AdminUsers']]
+    ]) {
+      if (email) await signIn(email, password); else await signOut();
+      for (const [width, height] of [[320,780], [1366,820]]) {
+        await viewport(width,height,width === 320);
+        await GET('/Events');
+        await checkDimensions(width);
+        const link = 'nav a[href="'+destination+'"]';
+        if (width === 320) {
+          await tabTo('.menu-toggle');
+          await key(' ', 'Space', 32);
+          assert.equal(await expr('document.querySelector(".menu-toggle").getAttribute("aria-expanded")'), 'true');
+        } else {
+          await tabTo('main form button[type=submit]');
+          const prior = loaded;
+          await key(' ', 'Space',32);
+          await until(() => loaded > prior && documentResponse?.status === 200, 'Space activates catalog filters');
+        }
+        await tabTo(link);
+        await key('Tab','Tab',9,8);
+        assert.equal(await expr('document.activeElement.matches('+JSON.stringify(link)+')'),false);
+        await key('Tab','Tab',9);
+        assert.ok(await expr('document.activeElement.matches('+JSON.stringify(link)+') && document.activeElement.matches(":focus-visible") && parseFloat(getComputedStyle(document.activeElement).outlineWidth)>0'));
+        await enterTo(destination);
+        for (const path of [destination, ...pages]) {
+          if (path !== destination) await GET(path);
+          await checkDimensions(width);
+          assert.ok(await expr('document.querySelector("main h1")?.textContent.trim().length > 0'));
+        }
+        // Capture approved synthetic pages with no credentials, roster, or account table.
+        await GET(destination);
+        const captured = await cdp('Page.captureScreenshot', {format:'png'});
+        await writeFile(join(evidenceDir, browserName+'-'+actor+'-'+width+'.png'), Buffer.from(captured.data,'base64'));
+        console.log('Accessibility matrix: '+browserName+' '+actor+' '+width+'x'+height+
+          ' Tab, Shift+Tab, Enter, Space, visible focus, heading, no horizontal overflow; '+[destination,...pages].join(', '));
+      }
+    }
+  }
 } finally {
   ws?.close();
   browser.kill();

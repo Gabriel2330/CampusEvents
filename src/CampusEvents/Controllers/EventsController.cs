@@ -1,6 +1,7 @@
 using System.Globalization;
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Services;
 using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -143,7 +144,16 @@ public class EventsController(
                     .ToList()))
             .SingleOrDefaultAsync(cancellationToken);
 
-        return model is null ? EventNotFound() : View(model);
+        if (model is null)
+        {
+            logger.LogInformation("Security action {Action} by {ActorId} on Event/{TargetId}: {Outcome}; trace {TraceId}; at {OccurredAtUtc}",
+                "RosterRead", organizer.Id, id, "NotFoundOrOutOfScope", HttpContext.TraceIdentifier, timeProvider.GetUtcNow());
+            return EventNotFound();
+        }
+
+        logger.LogInformation("Security action {Action} by {ActorId} on Event/{TargetId}: {Outcome}; trace {TraceId}; at {OccurredAtUtc}",
+            "RosterRead", organizer.Id, id, "Succeeded", HttpContext.TraceIdentifier, timeProvider.GetUtcNow());
+        return View(model);
     }
 
     [HttpGet]
@@ -300,8 +310,8 @@ public class EventsController(
             return Challenge();
         }
 
-        var campusEvent = await db.Events.SingleOrDefaultAsync(
-            candidate => candidate.Id == id && candidate.OrganizerId == organizer.Id, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var campusEvent = await FindOwnedEventForUpdateAsync(id, organizer.Id, cancellationToken);
         if (campusEvent is null)
         {
             return EventNotFound();
@@ -322,6 +332,7 @@ public class EventsController(
 
         campusEvent.Status = EventStatus.Published;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         TempData["StatusMessage"] = "Event published successfully.";
         return RedirectToAction(nameof(Manage));
     }
@@ -337,8 +348,8 @@ public class EventsController(
             return Challenge();
         }
 
-        var campusEvent = await db.Events.SingleOrDefaultAsync(
-            candidate => candidate.Id == id && candidate.OrganizerId == organizer.Id, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var campusEvent = await FindOwnedEventForUpdateAsync(id, organizer.Id, cancellationToken);
         if (campusEvent is null)
         {
             return EventNotFound();
@@ -359,6 +370,7 @@ public class EventsController(
 
         campusEvent.Status = EventStatus.Cancelled;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         TempData["StatusMessage"] = "Event cancelled successfully.";
         return RedirectToAction(nameof(Manage));
     }
@@ -456,10 +468,11 @@ public class EventsController(
     }
 
     // The caller holds a transaction so the event stays eligible through the write.
-    private Task<Event?> FindOwnedEventForUpdateAsync(int id, string organizerId, CancellationToken cancellationToken) =>
-        db.Events
-            .FromSqlInterpolated($"SELECT * FROM [dbo].[Events] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id} AND [OrganizerId] = {organizerId}")
-            .SingleOrDefaultAsync(cancellationToken);
+    private async Task<Event?> FindOwnedEventForUpdateAsync(int id, string organizerId, CancellationToken cancellationToken)
+    {
+        var campusEvent = await EventWriteLock.LoadAsync(db, id, cancellationToken);
+        return campusEvent?.OrganizerId == organizerId ? campusEvent : null;
+    }
 
     private IQueryable<Event> OwnedDraft(int id, string organizerId) =>
         db.Events.Where(campusEvent => campusEvent.Id == id &&

@@ -109,6 +109,11 @@ public static class IdentitySeedData
 
         foreach (var (account, user, _, _) in candidates)
         {
+            if (users.Options.Lockout.AllowedForNewUsers && !await users.GetLockoutEnabledAsync(user))
+            {
+                EnsureSucceeded(await users.SetLockoutEnabledAsync(user, true), account.Role, "enable lockout");
+            }
+
             if (!await roles.RoleExistsAsync(account.Role))
             {
                 EnsureSucceeded(await roles.CreateAsync(new IdentityRole(account.Role)), account.Role, "create role");

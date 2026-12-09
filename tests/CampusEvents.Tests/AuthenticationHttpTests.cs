@@ -437,7 +437,8 @@ public class AuthenticationHttpFixture : IAsyncLifetime, IAsyncDisposable
 
     public Task InitializeAsync() => InitializeAsync(null);
 
-    internal async Task InitializeAsync(Action<IServiceCollection>? configureTestServices)
+    internal async Task InitializeAsync(Action<IServiceCollection>? configureTestServices,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         database = await IsolatedSqlServerDatabase.CreateAsync();
         var connectionString = database.Context.Database.GetConnectionString();
@@ -445,12 +446,21 @@ public class AuthenticationHttpFixture : IAsyncLifetime, IAsyncDisposable
         clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("CEMS UTC-04", TimeSpan.FromHours(-4), "UTC-04", "UTC-04"));
         var values = new Dictionary<string, string?>
         {
+            // Other fixtures deliberately reuse a host across unrelated authorization scenarios.
+            ["AccountRateLimit:PermitLimit"] = "500",
             ["ConnectionStrings:DefaultConnection"] = connectionString,
             ["SeedAccounts:Administrator:Email"] = AdministratorEmail,
             ["SeedAccounts:Administrator:Password"] = AdministratorPassword,
             ["SeedAccounts:Organizer:Email"] = OrganizerEmail,
             ["SeedAccounts:Organizer:Password"] = OrganizerPassword
         };
+        if (settings is not null)
+        {
+            foreach (var (key, value) in settings)
+            {
+                values[key] = value;
+            }
+        }
         factory = new WebApplicationFactory<AccountController>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");

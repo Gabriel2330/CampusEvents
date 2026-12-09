@@ -1,0 +1,30 @@
+# CEMS Release procedure
+
+## Local build and package
+
+Use .NET SDK 10.0.400 and a SQL Server instance authorized for disposable test catalogs. From the repository root in PowerShell:
+
+```powershell
+dotnet restore CampusEvents.slnx
+dotnet build CampusEvents.slnx -c Release --no-restore
+dotnet test CampusEvents.slnx -c Release --no-build --no-restore
+dotnet publish src/CampusEvents/CampusEvents.csproj -c Release --no-build --no-restore -o artifacts/publish
+Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/cems-release.zip -Force
+Get-FileHash artifacts/cems-release.zip -Algorithm SHA256
+```
+
+Check each command's exit code before proceeding. Record the full source SHA and whether the working tree had changes, SDK, target framework, migration head, test counts, archive digest and reviewer. Local working-tree builds are candidates. The reusable CI workflow publishes the ZIP and sidecar only after the relational suite passes and retains TRX on failure.
+
+## Controlled promotion
+
+| Stage | Operator action | Evidence required |
+| --- | --- | --- |
+| Approve | Release owner confirms reviewed commit, package digest, approved host, reviewer and maintenance window. | Workflow URL, SHA, SHA-256, approval and target. |
+| Preflight | DBA confirms database identity and migration history, previews migration SQL, checks Category canonicalization constraints and verifies recovery point. Hosting operator validates runtime identity, protected settings, key ring, time policy, TLS and trusted proxy. | Target identity, reviewed migration, scoped permissions, backup point and recovery owner. |
+| Change | Deployment operator applies the reviewed migration with the deployment principal, verifies migration history and promotes the exact hashed artifact. | Before/after migration head, operator and artifact digest. |
+| Verify | Operator checks startup and TLS, exercises UC-001–008 using approved test identities, checks state via a fresh session and observes the expected behavior across restart. | URL, actor/results, reference IDs, schema and persistence checks. |
+| Respond | Stop on migration failure, incompatible schema, failed startup, authorization regression or unexpected data change. Confirm compatibility before restoring the prior binary. Escalate schema/data damage to the DBA using the recovery procedure. | Failure trigger, decision, operator, retained evidence and post-recovery checks. |
+
+Approval, host, deployment workflow and live acceptance are pending. See [Production readiness](Production-Readiness.md) and [Recovery and incident response](Recovery-and-Incident-Response.md).
+
+The current local candidate is recorded in the [final closeout evidence](lesson-09/closeout.md#assets-and-package). Local migration head `20261209162659_EnforceCategoryNameUniqueness`. The published binary passed loopback signup, sign-in, registration, cancellation, separate process restarts, static asset revalidation and an isolated SQL outage and recovery. The earlier package digest in the execution history refers to the prior candidate.

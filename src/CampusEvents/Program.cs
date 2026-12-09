@@ -1,8 +1,12 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.Services;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +27,9 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     options.Password.RequireUppercase = true;
     options.Password.RequireNonAlphanumeric = false;
     options.SignIn.RequireConfirmedAccount = false;
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
 })
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
@@ -30,10 +37,70 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsProduction()
+        ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
 });
 
-builder.Services.AddSingleton(TimeProvider.System);
+var zoneId = builder.Configuration["Scheduling:TimeZoneId"];
+if (string.IsNullOrWhiteSpace(zoneId) && builder.Environment.IsProduction())
+{
+    throw new InvalidOperationException("Scheduling:TimeZoneId is required in Production.");
+}
+builder.Services.AddSingleton<TimeProvider>(string.IsNullOrWhiteSpace(zoneId)
+    ? TimeProvider.System
+    : new SchedulingTimeProvider(TimeProvider.System, TimeZoneInfo.FindSystemTimeZoneById(zoneId)));
 builder.Services.AddScoped<RegistrationService>();
+
+builder.Services.AddHttpLogging(options =>
+{
+    options.LoggingFields = HttpLoggingFields.RequestMethod |
+        HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
+    options.CombineLogs = true;
+});
+builder.Services.AddHttpLoggingInterceptor<SafeRouteLogging>();
+
+builder.Services.AddRateLimiter();
+builder.Services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((options, configuration) =>
+{
+    var accountLimit = configuration.GetValue("AccountRateLimit:PermitLimit", 5);
+    var accountWindowSeconds = configuration.GetValue("AccountRateLimit:WindowSeconds", 60);
+    if (accountLimit <= 0 || accountWindowSeconds <= 0)
+    {
+        throw new InvalidOperationException("Account rate limits and window must be positive.");
+    }
+
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("account-post", context =>
+    {
+        var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>()?.ActionName;
+        var address = context.Connection.RemoteIpAddress;
+        if (address?.IsIPv4MappedToIPv6 == true)
+        {
+            address = address.MapToIPv4();
+        }
+        return RateLimitPartition.GetFixedWindowLimiter((action, address?.ToString()), _ => new()
+        {
+            PermitLimit = accountLimit,
+            Window = TimeSpan.FromSeconds(accountWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var response = context.HttpContext.Response;
+        response.Headers.CacheControl = "no-store";
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        response.ContentType = "text/plain; charset=utf-8";
+        await response.WriteAsync("Too many attempts. Please try again later.", cancellationToken);
+    };
+});
 
 var app = builder.Build();
 
@@ -50,15 +117,21 @@ if (app.Environment.IsDevelopment())
 }
 
 // Configure the HTTP request pipeline.
+app.UseHttpLogging();
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler(new ExceptionHandlerOptions
+    {
+        ExceptionHandlingPath = "/Home/Error",
+        SuppressDiagnosticsCallback = _ => true
+    });
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
