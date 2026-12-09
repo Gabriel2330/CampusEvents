@@ -439,7 +439,8 @@ public class AuthenticationHttpFixture : IAsyncLifetime
     {
         database = await IsolatedSqlServerDatabase.CreateAsync();
         var connectionString = database.Context.Database.GetConnectionString();
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 4, 15, 16, 0, 0, TimeSpan.Zero));
+        clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("CEMS UTC-04", TimeSpan.FromHours(-4), "UTC-04", "UTC-04"));
         var values = new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = connectionString,

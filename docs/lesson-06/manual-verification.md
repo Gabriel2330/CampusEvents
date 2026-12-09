@@ -49,6 +49,20 @@ These checks used an anonymous Edge session. SQL fixtures added 59 published fut
 | Request page sizes `abc`, `1`, and an explicit empty value | Each returns 400 with a size-selection message. | Each returned HTTP 400 and displayed the allowed sizes. |
 | Search for a nonexistent term, the stored Draft, and the Cancelled event | The empty result has no pager, and neither lifecycle state appears publicly in the catalog. | The unmatched term produced the empty-state message and no pagination navigation. Both stored event searches returned zero cards. |
 
+## Edge pagination round trip at page size 25
+
+On December 8, 2026 at 21:29:57 UTC−04:00, Microsoft Edge 158.0.4370.61 ran headless against a freshly published copy of commit `43e7621`. Before application startup, `SELECT DB_NAME()` confirmed the disposable SQL Server catalog `CemsL06Paging_1731f2804eeb41169df7a2a81a2b0ea2`. The fixture inserted 29 events with titles containing `Boundary Paging Evidence`. SQL confirmed 26 upcoming Published matches in Academic. The other three rows were a future Published event in Career, a Draft in Academic, and a Cancelled event in Academic.
+
+In an anonymous browser session, enter `Boundary Paging Evidence`, select **Academic** and **25**, and click **Apply filters**. Click the rendered **Next** link, then click **Previous** on the resulting page. Expect the result total and filter selections to remain fixed. Page 2 should contain one card and returning to page 1 should restore the original 25 cards in the same order.
+
+| Browser action | Observed request | HTTP | Observed range | Cards |
+| --- | --- | ---: | --- | ---: |
+| Apply filters | `/Events?search=Boundary+Paging+Evidence&categoryId=1&pageSize=25` | 200 | 1–25 of 26 | 25 |
+| Click **Next** | `/Events?search=Boundary%20Paging%20Evidence&categoryId=1&page=2&pageSize=25` | 200 | 26–26 of 26 | 1 |
+| Click **Previous** | `/Events?search=Boundary%20Paging%20Evidence&categoryId=1&page=1&pageSize=25` | 200 | 1–25 of 26 | 25 |
+
+On all three pages, the decoded query and rendered form retained the same search, Academic category ID `1`, and page size `25`. Page 2 showed only `Boundary Paging Evidence 26`. Previous restored the original 25 cards in the same order. The disposable catalog was dropped by exact name, and the follow-up query returned zero matches.
+
 ## Closing account and form regression
 
 On December 8, 2026 at 18:35:31 UTC−04:00, a newly published copy ran in headless Edge 158.0.4370.61 with a fresh SQL Server catalog confirmed before startup. The browser submitted the actual account forms. For invalid event forms, it used the form's own antiforgery token and bypassed native constraints where needed to reach server validation. SQL compared row counts and a SHA-256 digest of the ordered full Events dataset before and after each rejection.
@@ -63,8 +77,33 @@ On December 8, 2026 at 18:35:31 UTC−04:00, a newly published copy ran in headl
 
 This complementary run closed the account and invalid-form gaps in the earlier walkthrough. Its disposable catalog was removed and the follow-up query returned zero matches.
 
+## Official 18-scenario checklist
+
+The audit used the original Lesson 06 v2.4.0 handout, revision 2026.11.09.1. The supplemental headless Edge 158.0.4370.61 run began on December 8, 2026 at 21:38:27 UTC−04:00. It used a published application and the confirmed disposable SQL Server catalog `CemsL06Official_c68c2bb9b0b74978aa450ff9ccce1cb3`. IDs in this checklist refer to that run unless the earlier evidence is named. Browser captures were taken during the run for the Publish and Cancel feedback and the Delete confirmation. Event comparisons used separate SQL queries. The application was stopped and the catalog cleanup query returned zero matches.
+
+| # | Scenario | Observed evidence |
+| --- | --- | --- |
+| 1 | Publish a future Draft | Edge submitted Publish for event 7. HTTP 302 led to Manage GET 200 with success feedback. SQL changed Draft to Published and all other fields matched. |
+| 2 | Discover the newly Published event through pagination | The anonymous search `Lifecycle Edge Hall` in Academic included event 7 plus 25 other upcoming Published events confirmed in SQL. Apply filters, Next, and Previous all returned 200 at size 25. Ranges and card counts were 1–25 of 26 (25), 26–26 of 26 (1), and 1–25 of 26 (25). The URLs and form retained search, category ID 1 and size 25. Event 7 appeared first and the original order returned with Previous. |
+| 3 | Refuse nonfuture publication | Edge's past Draft POST redirected with the future-start alert and a matching SQL snapshot. The fixed-clock HTTP test separately refused exact equality. [Boundary results](boundary-time-rule.md) |
+| 4 | Refuse repeated Publish | The second valid Publish POST for event 7 returned 302 to Manage GET 200 with the Draft-only alert. The complete Published row matched. |
+| 5 | Cancel a future Published event | Cancel POST for event 7 returned 302 with success feedback. SQL changed only Status to Cancelled. |
+| 6 | Check Cancelled direct Details | The known URL for event 7 returned 200 with the cancellation notice. The public search after sign-out returned 200 with no matching card. |
+| 7 | Refuse invalid cancellation | Edge submitted Cancel on Draft 34, the Cancelled event, and an owned past Published event. The POSTs redirected to Manage 200 with the applicable alerts and SQL snapshots matched. The automated case separately checked equality. [Boundary results](boundary-time-rule.md) |
+| 8 | Open confirmation and keep the Draft | Delete confirmation for event 33 returned 200 with the event metadata and permanent warning. Keep Event returned to Manage 200 and SQL snapshots matched after both GETs. |
+| 9 | Confirm Draft deletion | The confirmed POST returned 302 with success feedback. SQL went from 33 rows to 32, specifically removing event 33. Refresh left the count at 32. The HTTP regression also compares every unrelated row. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) |
+| 10 | Refuse wrong-state deletion | Delete GET returned 404 for event 7 while Published and again while Cancelled. A token-bearing DeleteConfirmed POST in each state returned 302 with an alert and preserved the corresponding complete row. |
+| 11 | Edit a Published event and forge protected inputs | Edit for event 7 updated title, location and capacity (20 to 28), then redirected with success. A second POST with forged owner, status and creation time also returned 302. SQL preserved the protected fields and matched the preceding saved snapshot. |
+| 12 | Reject invalid Published Edit | The closing browser run sent an invalid Category and equal dates. Both returned 200 with field and summary errors, input and category options preserved, and identical dataset digests. [Closing form regression](#closing-account-and-form-regression) |
+| 13 | Refuse Cancelled Edit and republish | Edit GET/POST and Publish POST for event 7 redirected to Manage 200 with refusal feedback. The row remained unchanged. |
+| 14 | Enforce ownership against suitable foreign targets | Organizer B targeted A's Draft 34 for Publish, DeleteConfirmed and Edit, and A's future Published event 1 for Cancel. All four POSTs returned 404 with complete rows unchanged. The separate regression covers forged body fields with a genuine token. [Ownership exercise](forged-ownership.md) |
+| 15 | Enforce authentication and antiforgery | Edge captured a Participant denial (302 → 403), an anonymous Login challenge (302 → 200), and 400 responses for all four tokenless Organizer writes. HTTP integration also sends all four requests from anonymous and valid-token Participant sessions. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) |
+| 16 | Retain accounts and Create | Edge verified Register, generic invalid Login, valid Login and POST Logout. Valid Create assigned the owner and Draft status. Four invalid Create submissions preserved the SQL dataset. [Closing account and form regression](#closing-account-and-form-regression) |
+| 17 | Retain catalog and Details boundaries | Edge verified 10/25/50, ranges, ordered results, filter retention, invalid-size 400s, and empty results. Direct Draft and missing Details returned 404. Index and Details have separate eligibility rules. [Catalog regression](#lesson-03-catalog-regression) |
+| 18 | Keyboard and responsive interaction | Manage and Delete were checked at 1366 px and 320 px, with labeled controls, Tab and Shift+Tab, and visible focus. The keyboard exercise checked the warning, alert and contrast. No screen reader was available for the headless run. [Keyboard exercise](feedback-accessibility.md) |
+
 ## Automated verification and cleanup
 
-The initial lifecycle walkthrough was accompanied by a separate automated run of 127 cases. The final closeout on December 8, 2026 compiled with 0 errors and 0 warnings. The final `dotnet test` run against isolated SQL Server passed 131 cases, with 0 failed and 0 skipped. The four additional cases cover the exact clock boundary and forged ownership. The browser observations above came from Edge against the published application. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) · [Catalog HTTP tests](../../tests/CampusEvents.Tests/EventsHttpTests.cs)
+The initial lifecycle and guided exercise runs executed 127 and 131 cases, respectively. The official-guide closeout on December 8, 2026 compiled with 0 errors and 0 warnings and passed **133 cases**, with 0 failed and 0 skipped, on isolated SQL Server. The two additional cases cover the Edit mutation's authorization and antiforgery boundary and rejection of POST on Details. The separate boundary-theory filter passed all three cases in the guide's UTC−04 zone. The browser observations above came from Edge against the published application. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) · [Catalog HTTP tests](../../tests/CampusEvents.Tests/EventsHttpTests.cs)
 
 The application was stopped and each catalog created for the browser attempts was dropped by exact name. The completed run's follow-up query found zero matching browser catalogs. The test run also found zero remaining suite catalogs. `CampusEventsDb` was outside the verification scope. Layout and accessibility evidence covers the two tested Edge viewports and sampled keyboard transitions.

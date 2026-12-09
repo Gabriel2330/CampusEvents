@@ -652,7 +652,12 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         var draft = await SeedEventAsync(EventStatus.Draft);
         var other = await SeedEventAsync(EventStatus.Draft);
         var path = $"/Events/Publish/{draft.Id}";
-        var catalog = QueryHelpers.AddQueryString("/Events", "search", draft.Title);
+        var catalog = QueryHelpers.AddQueryString("/Events", new Dictionary<string, string?>
+        {
+            ["search"] = draft.Title,
+            ["categoryId"] = draft.CategoryId.ToString(),
+            ["pageSize"] = "25"
+        });
         using var organizer = fixture.CreateClient();
         using var visitor = fixture.CreateClient();
         await SignInOrganizerAsync(organizer);
@@ -690,6 +695,13 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
             await organizer.GetStringAsync("/Events/Manage"));
         Assert.DoesNotContain("Only draft events can be published.", await organizer.GetStringAsync("/Events/Manage"));
         Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+
+        using var cancel = await PostAsync(organizer, $"/Events/Cancel/{draft.Id}", fields);
+        AssertRedirect(cancel, "/Events/Manage");
+        draft.Status = EventStatus.Cancelled;
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+        Assert.DoesNotContain($"href=\"{detailsPath}\"", await visitor.GetStringAsync(catalog));
+        Assert.Contains("This Event has been cancelled.", await visitor.GetStringAsync(detailsPath));
     }
 
     [Theory]
@@ -738,6 +750,7 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     [InlineData("Publish", EventStatus.Draft, HttpStatusCode.NotFound, null)]
     [InlineData("Cancel", EventStatus.Published, HttpStatusCode.NotFound, null)]
     [InlineData("DeleteConfirmed", EventStatus.Draft, HttpStatusCode.MethodNotAllowed, "Delete")]
+    [InlineData("Edit", EventStatus.Draft, HttpStatusCode.OK, null)]
     public async Task LifecyclePost_RejectsVisitorParticipantMissingTokenAndGet(
         string action, EventStatus status, HttpStatusCode expectedGetStatus, string? confirmationAction)
     {
@@ -754,7 +767,8 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         AssertRedirect(registration, "/Events");
         using var login = await LoginAsync(participant, email, password);
         AssertRedirect(login, "/Events");
-        using var denied = await PostAsync(participant, path, new());
+        var participantToken = ReadToken(await participant.GetStringAsync("/Participant"));
+        using var denied = await PostAsync(participant, path, new() { ["__RequestVerificationToken"] = participantToken });
         Assert.Equal(HttpStatusCode.Redirect, denied.StatusCode);
         var deniedUrl = new Uri(participant.BaseAddress!, Assert.IsType<Uri>(denied.Headers.Location).OriginalString);
         Assert.Equal("/Account/AccessDenied", deniedUrl.AbsolutePath);
@@ -975,7 +989,10 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     [InlineData(1, true)]
     public async Task LifecycleBoundary_RequiresStartStrictlyAfterNow(int offsetSeconds, bool eligible)
     {
-        var now = fixture.Services.GetRequiredService<TimeProvider>().GetLocalNow().DateTime;
+        var localNow = fixture.Services.GetRequiredService<TimeProvider>().GetLocalNow();
+        Assert.Equal(new DateTimeOffset(2026, 4, 15, 12, 0, 0, TimeSpan.FromHours(-4)), localNow);
+        Assert.Equal(TimeSpan.FromHours(-4), localNow.Offset);
+        var now = localNow.DateTime;
         var start = now.AddSeconds(offsetSeconds);
         var draft = await SeedEventAsync(EventStatus.Draft, start: start);
         var published = await SeedEventAsync(EventStatus.Published, start: start);

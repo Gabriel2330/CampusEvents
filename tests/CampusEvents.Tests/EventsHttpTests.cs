@@ -80,6 +80,9 @@ public class EventsHttpTests(EventsHttpFixture fixture) : IClassFixture<EventsHt
         using var last = await fixture.Client.GetAsync(FindLink(html, "Next"));
         Assert.Equal(HttpStatusCode.OK, last.StatusCode);
         Assert.Contains("Showing 51–52 of 52 results", await last.Content.ReadAsStringAsync());
+        using var previous = await fixture.Client.GetAsync(FindLink(html, "Previous"));
+        Assert.Equal(HttpStatusCode.OK, previous.StatusCode);
+        Assert.Contains("Showing 1–25 of 52 results", await previous.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -145,6 +148,13 @@ public class EventsHttpTests(EventsHttpFixture fixture) : IClassFixture<EventsHt
                 Assert.DoesNotContain(cancellationNotice, html);
             }
         }
+    }
+
+    [Fact]
+    public async Task Details_DoesNotAcceptPost()
+    {
+        using var response = await fixture.Client.PostAsync($"/Events/Details/{fixture.DetailIds["published"]}", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
     }
 
     private static string FindLink(string html, string label)

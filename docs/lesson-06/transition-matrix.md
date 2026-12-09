@@ -21,6 +21,8 @@ On December 8, 2026, the branch was reviewed against the controller and Manage a
 | Invalid edit form | HTTP 200 with field errors, entered values, and rebuilt category options. | No partial update. |
 | GET sent to a mutation-only URL | Publish and Cancel returned 404 in HTTP tests. DeleteConfirmed returned 405. | No Event write. |
 
+The official v2.4.0 handout's deletion checkpoint specifies 405 for GET DeleteConfirmed, while its sample test expects 404. This application explicitly returns 405 with `Allow: POST` for a numeric ID, and its HTTP test asserts 405 and an unchanged row. This agrees with the checkpoint and the handout's troubleshooting guidance to assert the observed host result. [Controller](../../src/CampusEvents/Controllers/EventsController.cs) · [HTTP test](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs)
+
 ## Observed contrast
 
 During the isolated Edge run, event 7 went from Draft (`0`) to Published (`1`) after a valid Publish POST. The response redirected to Manage with HTTP 302, and the SQL snapshot matched the original record in every field except Status. In the same browser run, an owned past Draft also received a 302 to Manage when submitted to Publish. Manage displayed the rejection alert, and the full before/after SQL snapshot matched. The redirected GET disambiguates the shared HTTP status. The independent boundary theory repeats this comparison for both Publish and Cancel using a fixed clock. [Browser requests and SQL snapshots](manual-verification.md) · [Independent boundary evidence](boundary-time-rule.md)

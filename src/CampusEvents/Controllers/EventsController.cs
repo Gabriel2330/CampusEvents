@@ -184,6 +184,11 @@ public class EventsController(
             return RejectCancelledEdit();
         }
 
+        if (campusEvent.Status is not (EventStatus.Draft or EventStatus.Published))
+        {
+            return EventNotFound();
+        }
+
         var model = new EventInputModel
         {
             Title = campusEvent.Title,
@@ -219,6 +224,11 @@ public class EventsController(
         if (campusEvent.Status == EventStatus.Cancelled)
         {
             return RejectCancelledEdit();
+        }
+
+        if (campusEvent.Status is not (EventStatus.Draft or EventStatus.Published))
+        {
+            return EventNotFound();
         }
 
         await ValidateCategoryAsync(model, cancellationToken);
@@ -371,6 +381,7 @@ public class EventsController(
         return RedirectToAction(nameof(Manage));
     }
 
+    [HttpGet]
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken = default)
     {
         var campusEvent = await db.Events
