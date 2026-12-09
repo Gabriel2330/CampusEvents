@@ -9,9 +9,9 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `CampusEvents.slnx` | Solution containing the web app and test project |
 | `dotnet-tools.json` | Local manifest for `dotnet-ef` |
 | `src/CampusEvents/` | ASP.NET Core MVC web app, startup configuration, and launch profiles |
-| `src/CampusEvents/Controllers/` | Home, Events, Account, Participant, and Registrations controllers |
+| `src/CampusEvents/Controllers/` | Catalog, account, participant, Organizer and Administrator workflows |
 | `src/CampusEvents/Data/` | EF Core Identity context and Development seeders |
-| `src/CampusEvents/Migrations/` | Event, Identity, and Registration migrations and the EF Core model snapshot |
+| `src/CampusEvents/Migrations/` | Event, Identity, Registration and Category migrations and the EF Core model snapshot |
 | `src/CampusEvents/Models/` | Event, category, application user, role names, event status, and error view model |
 | `src/CampusEvents/ViewModels/` | Catalog search, pagination, request errors, registration, login, and organizer event input |
 | `src/CampusEvents/Views/` | Razor views for Home, Events, Account, Participant, and shared pages |
@@ -23,12 +23,15 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `docs/lesson-05/` | Organizer management, event forms, regression checks, and guided exercises |
 | `docs/lesson-06/` | Event lifecycle, manual verification, and guided exercises |
 | `docs/lesson-07/` | Participant registration, SQL Server concurrency, and verification |
-| `RTM.MD` | Lessons 01 through 07 verification evidence |
+| `docs/lesson-08/` | Organizer oversight, Administrator workflows and isolated browser runner |
+| `docs/lesson-09/` | Published-app loopback checkpoint, restart and SQL outage rehearsal |
+| `RTM.MD` | Historical evidence and links to the current SRS acceptance record |
+| `.github/workflows/cems-ci.yml` | Reusable Release build, real SQL Server tests, TRX and ZIP with SHA-256 |
 
 ## Requirements
 
-- Git to work with the `lesson-07` branch.
-- The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
+- Git to work with the `lesson-09` branch.
+- .NET SDK 10.0.400 matches the CI baseline. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
 - The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
 
@@ -37,19 +40,19 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 Run the following commands from the root of the local repository in PowerShell.
 
 ```powershell
-git switch lesson-07
+git switch lesson-09
 dotnet restore CampusEvents.slnx
 dotnet tool restore
 ```
 
-Select a dedicated Lesson 07 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
+Select a dedicated development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
 
 ```powershell
-$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson07Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson09Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 dotnet user-secrets set 'ConnectionStrings:DefaultConnection' $connection --project src/CampusEvents/CampusEvents.csproj
 ```
 
-Confirm the selected catalog and review its migration history if it already exists. Apply `InitialCreate`, `AddIdentityAuthentication`, and `AddParticipantRegistrations` to the dedicated catalog before starting in Development. The explicit migration connection targets the selected catalog. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
+Confirm the selected catalog and review its migration history if it already exists. Apply the four migrations through `EnforceCategoryNameUniqueness` to the dedicated catalog before starting in Development. Review the Lesson 08 Category preflight below when upgrading existing data. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
 
 ```powershell
 $previousConnection = $env:ConnectionStrings__DefaultConnection
@@ -220,3 +223,13 @@ The cumulative isolated SQL Server suite passed **187 cases**, including all 179
 The runner publishes into a temporary directory, starts a loopback host with disposable accounts, and drops the GUID-named catalog it created. Supply `-EdgePath` if Edge is installed elsewhere.
 
 [Lesson 08 verification and guided exercises](docs/lesson-08/verification.md) · [Traceability](RTM.MD#lesson-08-evidence)
+
+## Lesson 09 — Hardening and Release
+
+Run tests from the solution root with SQL Server Express, or set `CEMS_TEST_SQLSERVER` to the authorized LocalDB or other SQL Server connection to `master`. The fixture creates, migrates, verifies and removes independent catalogs. The inherited competing last-seat test and the controlled SQL lock-gate test have different schedules. New Lesson 09 tests observe waits before releasing the first writer and verify the persisted result.
+
+The two account-form POST endpoints share a five-per-minute default policy with independent budgets by action and remote address. `AccountRateLimit:PermitLimit` and `AccountRateLimit:WindowSeconds` override the local defaults. Identity lockout retains generic invalid-login feedback. The shared error page returns 500 with a request reference. The middleware's Information category emits method, final status, duration and an application-defined route label. Unknown paths and request-supplied route segments are excluded.
+
+Follow the [Release procedure](docs/Operations-SOP.md) to build, test, publish and hash a candidate. The CI workflow repeats these gates using LocalDB, uploads TRX and packages the tested Release ZIP. Review the [production configuration and custody record](docs/Production-Readiness.md) and [recovery and incident procedures](docs/Recovery-and-Incident-Response.md). Production requires an approved `Scheduling:TimeZoneId`, protected SQL configuration and an approved host. The [traceability record](docs/Project1-Traceability.md) provides local observations and outstanding acceptance checks. A working deployment URL and live evidence are pending the final delivery.
+
+[GitHub Actions run 48398039283](https://github.com/Gabriel2330/CampusEvents/actions/runs/48398039283) passed all 207 tests on isolated LocalDB. The failure-gate experiment then confirmed that a failed assertion preserves the TRX and skips Release publication in [run 48401390430](https://github.com/Gabriel2330/CampusEvents/actions/runs/48401390430); after removing the temporary test, [run 48402485430](https://github.com/Gabriel2330/CampusEvents/actions/runs/48402485430) passed the same 207 cases and published both artifacts with verified SHA-256 values. See the [remote CI record](docs/lesson-09/remote-ci.md). The draft PR was closed without merge and its temporary branch deleted.

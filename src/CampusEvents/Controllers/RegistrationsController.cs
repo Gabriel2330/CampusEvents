@@ -63,25 +63,33 @@ public class RegistrationsController(
         if (user is null)
             return Challenge();
 
-        var registration = await db.Registrations.AsNoTracking()
+        var eventId = await db.Registrations.AsNoTracking()
             .Where(row => row.Id == id && row.UserId == user.Id)
-            .Select(row => new { row.Event.StartDateTime })
+            .Select(row => (int?)row.EventId)
             .SingleOrDefaultAsync(cancellationToken);
+        if (eventId is null)
+            return NotFound();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var campusEvent = await EventWriteLock.LoadAsync(db, eventId.Value, cancellationToken);
+        if (campusEvent is null)
+            return NotFound();
+
+        var registration = await db.Registrations.SingleOrDefaultAsync(
+            row => row.Id == id && row.UserId == user.Id && row.EventId == campusEvent.Id, cancellationToken);
         if (registration is null)
             return NotFound();
 
         var now = clock.GetLocalNow().DateTime;
-        if (registration.StartDateTime <= now)
+        if (campusEvent.StartDateTime <= now)
         {
             TempData["ErrorMessage"] = "A Registration can be cancelled only before the Event begins.";
             return RedirectToAction(nameof(Mine));
         }
 
-        var deleted = await db.Registrations
-            .Where(row => row.Id == id && row.UserId == user.Id && row.Event.StartDateTime > now)
-            .ExecuteDeleteAsync(cancellationToken);
-        if (deleted == 0)
-            return NotFound();
+        db.Registrations.Remove(registration);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         TempData["StatusMessage"] = "Your Registration was cancelled and the place is available again.";
         return RedirectToAction(nameof(Mine));

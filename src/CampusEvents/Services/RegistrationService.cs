@@ -20,10 +20,7 @@ public class RegistrationService(ApplicationDbContext db, TimeProvider clock)
         string userId, int eventId, CancellationToken cancellationToken = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var item = await db.Events
-            .FromSqlInterpolated($"SELECT * FROM [dbo].[Events] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {eventId}")
-            .AsNoTracking()
-            .SingleOrDefaultAsync(cancellationToken);
+        var item = await EventWriteLock.LoadAsync(db, eventId, cancellationToken);
         if (item is null)
             return RegistrationAttemptStatus.EventNotFound;
 

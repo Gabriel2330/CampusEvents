@@ -1,6 +1,7 @@
 using System.Globalization;
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Services;
 using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,11 +16,13 @@ public class AdminController : Controller
     private static readonly int[] AllowedPageSizes = { 10, 25, 50 };
     private readonly ApplicationDbContext _context;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<AdminController> _logger;
 
-    public AdminController(ApplicationDbContext context, TimeProvider timeProvider)
+    public AdminController(ApplicationDbContext context, TimeProvider timeProvider, ILogger<AdminController> logger)
     {
         _context = context;
         _timeProvider = timeProvider;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -73,7 +76,8 @@ public class AdminController : Controller
             ? pageSize.Value : DefaultPageSize;
         var returnRoute = new { page = returnPage, pageSize = returnPageSize };
 
-        var eventItem = await _context.Events.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var eventItem = await EventWriteLock.LoadAsync(_context, id, cancellationToken);
         if (eventItem is null)
         {
             return NotFound();
@@ -93,6 +97,10 @@ public class AdminController : Controller
 
         eventItem.Status = EventStatus.Cancelled;
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        _logger.LogInformation("Security action {Action} by {ActorId} on Event/{TargetId}: {Outcome}; trace {TraceId}; at {OccurredAtUtc}",
+            "AdminEventCancel", User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, eventItem.Id,
+            "Succeeded", HttpContext.TraceIdentifier, _timeProvider.GetUtcNow());
         TempData["StatusMessage"] = $"{eventItem.Title} was cancelled by an Administrator.";
         return RedirectToAction(nameof(Events), returnRoute);
     }
