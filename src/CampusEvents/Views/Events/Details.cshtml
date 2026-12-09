@@ -8,6 +8,10 @@
 
 <article class="event-card event-detail">
     <h1>@Model.Title</h1>
+    @if (Model.Status == EventStatus.Cancelled)
+    {
+        <p class="status-message" role="status">This Event has been cancelled.</p>
+    }
     <p>@Model.Description</p>
 
     <dl class="event-details">

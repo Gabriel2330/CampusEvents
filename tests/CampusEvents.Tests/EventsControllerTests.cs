@@ -273,11 +273,11 @@ public class EventsControllerTests
     [Theory]
     [InlineData(EventStatus.Published, 1, true, true)]
     [InlineData(EventStatus.Draft, 1, true, false)]
-    [InlineData(EventStatus.Cancelled, 1, true, false)]
-    [InlineData(EventStatus.Published, -1, true, false)]
-    [InlineData(EventStatus.Published, 0, true, false)]
+    [InlineData(EventStatus.Cancelled, 1, true, true)]
+    [InlineData(EventStatus.Published, -1, true, true)]
+    [InlineData(EventStatus.Published, 0, true, true)]
     [InlineData(EventStatus.Published, 1, false, false)]
-    public async Task Details_OnlyReturnsAnExistingUpcomingPublishedEvent(
+    public async Task Details_ReturnsExistingPublishedOrCancelledEvents(
         EventStatus status, int hoursFromNow, bool requestExistingId, bool visible)
     {
         await using var database = await IsolatedSqlServerDatabase.CreateAsync();

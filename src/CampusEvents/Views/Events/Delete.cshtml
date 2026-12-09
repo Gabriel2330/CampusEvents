@@ -1,0 +1,28 @@
+@model Event
+
+@{
+    ViewData["Title"] = "Delete Draft Event";
+}
+
+<section class="confirmation-panel" aria-labelledby="delete-draft-heading">
+    <h1 id="delete-draft-heading">Delete Draft Event</h1>
+    <p id="delete-draft-warning">This will permanently delete the draft event. This action cannot be undone.</p>
+
+    <dl class="event-meta">
+        <dt>Title</dt>
+        <dd>@Model.Title</dd>
+        <dt>Status</dt>
+        <dd>@Model.Status</dd>
+        <dt>Category</dt>
+        <dd>@Model.Category.Name</dd>
+        <dt>Starts</dt>
+        <dd><time datetime="@Model.StartDateTime.ToString("s")">@Model.StartDateTime.ToString("MMM d, yyyy 'at' h:mm tt")</time></dd>
+    </dl>
+
+    <div class="event-actions">
+        <a asp-action="Manage">Keep Event</a>
+        <form class="event-action-form" asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post" asp-antiforgery="true">
+            <button type="submit" class="button-danger" aria-describedby="delete-draft-warning">Permanently Delete Draft</button>
+        </form>
+    </div>
+</section>

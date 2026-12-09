@@ -1,0 +1,70 @@
+# Lesson 06 v2.4.0 manual verification
+
+## Environment and procedure
+
+On December 8, 2026 at 18:26:01 UTC−04:00, Microsoft Edge 158.0.4370.61 began the completed run against a freshly published local copy of the `lesson-06` working tree at `http://127.0.0.1:50861`. Edge ran headless. The app used the Development environment and disposable identities. Before startup, `SELECT DB_NAME()` confirmed the isolated SQL Server Express catalog `CemsL06Edge_97843dabbfa745198266169fed9711f3`. The catalog was created using existing migrations. Edge DevTools drove rendered form submissions, navigation, viewport changes, keyboard input, and browser-origin requests for negative cases. SQL snapshots came from separate `sqlcmd` queries. HTTP status and redirect observations came from browser network responses.
+
+## Lifecycle and deletion
+
+| Procedure | Expected | Observed in Edge and SQL Server |
+| --- | --- | --- |
+| Create a Draft, follow the redirect, and refresh Manage | One inserted row. A refresh only reloads the GET page. | Create POST returned 302 to Manage. SQL went from 6 to 7 rows. Event 7 had the signed-in Organizer as owner and status Draft (`0`). Refresh returned 200 and kept the same row and count. |
+| Publish the Draft and search for it in the public catalog | The write changes status, and the catalog links to the event. | Publish POST returned 302. Manage displayed the success status once. SQL matched the prior snapshot except status Published (`1`). The catalog GET returned 200 and linked to Details. Refresh left the SQL snapshot unchanged. |
+| Edit the Published event | The editable values change while ownership and status are preserved. | Edit POST returned 302. The title and location changed, and capacity changed from 20 to 28. The full SQL snapshot comparison preserved ID, owner, status, and creation time. Manage showed its success message once. Refresh left the row unchanged. |
+| Cancel, sign out, search again, and open the original Details URL | The event disappears from the catalog. Direct Details remains public and explains the cancellation. | Cancel POST returned 302. SQL changed only status to Cancelled (`2`). Manage displayed success once. After refresh and sign-out, the catalog returned 200 with no result for the edited title. Direct Details returned 200 and showed “This Event has been cancelled.” in an element with `role="status"`. |
+| Open Delete Draft and choose Keep Event | The confirmation warns about permanent deletion. Both GET requests leave the row intact. | Confirmation and Manage returned 200. The warning and “Permanently Delete Draft” button were visible. Event 8 matched its SQL snapshot after both GETs. |
+| Open the confirmation again, submit Delete Draft, then refresh Manage | Only the selected draft is removed. Refresh does not replay the POST. | Delete POST returned 302. Manage showed the success status and omitted the draft. SQL went from 8 to 7 rows and returned no row for ID 8. Refresh sent a GET, consumed the message, and kept the count at 7. |
+
+## Layout and accessibility
+
+| Procedure | Expected | Observed in Edge |
+| --- | --- | --- |
+| Open Manage, Edit, Delete, and cancelled Details at 1366 px and 320 px | All four pages fit at both widths and expose clearly labeled controls. | Every page returned 200 at each width. The document width matched its client width, with no horizontal overflow. Manage displayed distinct action labels, Edit showed seven visible associated field labels, Delete showed distinct confirmation and Keep Event controls, and Details displayed the cancellation status. |
+| Use Tab and Shift+Tab at each width | Focus moves in both directions and remains visibly indicated. | Both directions were observed for selected controls on every page. Manage, Edit, and Delete reported a solid 2 px outline on the forward target. The Details back link showed the same visible focus after Shift+Tab and Tab. |
+| Request the versioned stylesheet from Edge | Stylesheet returns successfully. | `site.css` returned HTTP 200 with `text/css`. |
+
+## Security and transition boundaries
+
+| Procedure | Expected | Observed in Edge and SQL Server |
+| --- | --- | --- |
+| Sign in separately as two Organizers, create a Draft under each identity, and use the second session against the first owner's ID | The owner is distinct for each row. The foreign draft is absent from Manage, and direct requests cannot modify it. | SQL returned different owner IDs. Organizer Two saw its own Draft and did not see Organizer One's Draft in Manage. Foreign Edit and Delete confirmation GETs and foreign Edit, Publish, Cancel, and DeleteConfirmed POSTs returned 404. Both Draft snapshots matched afterward. |
+| Submit Publish as a Participant and DeleteConfirmed as a visitor | The Participant receives AccessDenied. The visitor is challenged to log in. | Participant Publish POST returned 302 to AccessDenied, whose GET returned 403. Anonymous DeleteConfirmed POST returned 302 to Login, whose GET returned 200 and retained the requested path in `ReturnUrl`. The target row was unchanged. |
+| Submit the four mutation actions as an Organizer without the form token | Antiforgery rejects the requests before a write. | Publish, Cancel, Edit and DeleteConfirmed each returned HTTP 400. The target SQL snapshot was unchanged. |
+| Submit Publish for an owned past Draft and Cancel for an owned past Published event | Both fail the strict future-start requirement. | Both POSTs returned 302 to Manage, whose GET returned 200 with the future-start error in `role="alert"`. Both rows matched their pre-request SQL snapshots. |
+| Try to publish, cancel again, edit, or delete the Cancelled event. Request Edit directly as well. | Each request is rejected, leaving the cancelled row unchanged. | All four POSTs and the Edit GET returned 302 to Manage, whose GET returned 200 with the relevant alert. Refresh removed the POST alerts and left the Cancelled row unchanged. |
+
+The browser checked past timestamps using the live app clock. Exact equality with the application clock used the automated HTTP fixture with a fixed `TimeProvider`.
+
+## Lesson 03 catalog regression
+
+These checks used an anonymous Edge session. SQL fixtures added 59 published future events with distinct start dates, while the earlier Draft and Cancelled rows remained present in the same database.
+
+| Procedure | Expected | Observed in Edge |
+| --- | --- | --- |
+| Search `Edge Catalog 04` by title, then `Unique Lakeside Wing` by location | Each term finds its intended event. | Both GETs returned 200 and one result. The location search returned “Edge Location Target.” |
+| Filter to Career, then combine `Edge Catalog` with Academic | Category-only results belong to Career. Combined results meet both constraints. | Career returned 7 results, matching SQL and the rendered categories. The combined query returned 52 matches with an initial range of 1–10. |
+| Follow Next, Last, Previous, then First with the combined filters | Links preserve the search, category and size, and update the ranges. | All links retained those query values. The ranges were 11–20, 51–52, 41–50, and 1–10 of 52, respectively. |
+| Request page sizes 10, 25 and 50 | The first page shows the selected number of results. | The controls retained the selected sizes. The ranges were 1–10, 1–25 and 1–50 of 52, with corresponding card counts. |
+| Request page values `abc`, `0`, `-3`, empty, and `999` | Invalid or nonpositive values use the first page. An oversized page clamps to the last page. | All returned 200. The first four showed 1–10 and `999` showed 51–52 of 52. |
+| Request page sizes `abc`, `1`, and an explicit empty value | Each returns 400 with a size-selection message. | Each returned HTTP 400 and displayed the allowed sizes. |
+| Search for a nonexistent term, the stored Draft, and the Cancelled event | The empty result has no pager, and neither lifecycle state appears publicly in the catalog. | The unmatched term produced the empty-state message and no pagination navigation. Both stored event searches returned zero cards. |
+
+## Closing account and form regression
+
+On December 8, 2026 at 18:35:31 UTC−04:00, a newly published copy ran in headless Edge 158.0.4370.61 with a fresh SQL Server catalog confirmed before startup. The browser submitted the actual account forms. For invalid event forms, it used the form's own antiforgery token and bypassed native constraints where needed to reach server validation. SQL compared row counts and a SHA-256 digest of the ordered full Events dataset before and after each rejection.
+
+| Procedure | Expected | Observed |
+| --- | --- | --- |
+| Register through the public form | Create one account without an elevated role or automatic sign-in. Show confirmation once. | POST 302 → Events GET 200. SQL confirmed one new account and zero role memberships for it. “Account created. Sign in to continue.” appeared once, and Login remained available. |
+| Submit an incorrect password, then the valid password with local ReturnUrl | The invalid login returns the generic error and keeps the browser anonymous. The valid login opens Participant. | Invalid POST returned 200 with “Invalid login attempt.” and anonymous navigation. The user count stayed fixed. Valid POST returned 302 → Participant GET 200 and displayed the signed-in identity. |
+| Sign out and revisit Participant | Logout ends the session and restores the Login challenge. | Logout POST returned 302 → Events GET 200. Subsequent Participant GET returned 302 → Login GET 200, preserving `ReturnUrl=/Participant`. |
+| Submit Create with a missing title, equal start and end, capacity zero, and a forged category ID | Each invalid form redisplays with a field message and summary, and no event is written. | Four POSTs returned 200 with the expected errors, retained valid values, and rebuilt category options. SQL remained at six rows with the same dataset digest after each request. |
+| Create and publish an event, then submit Published Edit with equal start and end, and with a forged category ID | Both invalid edits preserve the Published event and redisplay the form with validation. | Both POSTs returned 200 with visible field and summary errors, retained entered values, and rebuilt category options. SQL remained at seven rows with the same dataset digest. The event remained Published and kept its owner. |
+
+This complementary run closed the account and invalid-form gaps in the earlier walkthrough. Its disposable catalog was removed and the follow-up query returned zero matches.
+
+## Automated verification and cleanup
+
+The initial lifecycle walkthrough was accompanied by a separate automated run of 127 cases. The final closeout on December 8, 2026 compiled with 0 errors and 0 warnings. The final `dotnet test` run against isolated SQL Server passed 131 cases, with 0 failed and 0 skipped. The four additional cases cover the exact clock boundary and forged ownership. The browser observations above came from Edge against the published application. [Organizer HTTP tests](../../tests/CampusEvents.Tests/OrganizerEventHttpTests.cs) · [Catalog HTTP tests](../../tests/CampusEvents.Tests/EventsHttpTests.cs)
+
+The application was stopped and each catalog created for the browser attempts was dropped by exact name. The completed run's follow-up query found zero matching browser catalogs. The test run also found zero remaining suite catalogs. `CampusEventsDb` was outside the verification scope. Layout and accessibility evidence covers the two tested Edge viewports and sampled keyboard transitions.

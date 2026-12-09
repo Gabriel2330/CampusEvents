@@ -170,25 +170,30 @@ public class EventsController(
             return Challenge();
         }
 
-        var model = await OwnedDraft(id, organizer.Id)
+        var campusEvent = await db.Events
             .AsNoTracking()
-            .Select(campusEvent => new EventInputModel
-            {
-                Title = campusEvent.Title,
-                Description = campusEvent.Description,
-                CategoryId = campusEvent.CategoryId,
-                Location = campusEvent.Location,
-                StartDateTime = campusEvent.StartDateTime,
-                EndDateTime = campusEvent.EndDateTime,
-                Capacity = campusEvent.Capacity
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (model is null)
+            .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.OrganizerId == organizer.Id,
+                cancellationToken);
+        if (campusEvent is null)
         {
             return EventNotFound();
         }
 
+        if (campusEvent.Status == EventStatus.Cancelled)
+        {
+            return RejectCancelledEdit();
+        }
+
+        var model = new EventInputModel
+        {
+            Title = campusEvent.Title,
+            Description = campusEvent.Description,
+            CategoryId = campusEvent.CategoryId,
+            Location = campusEvent.Location,
+            StartDateTime = campusEvent.StartDateTime,
+            EndDateTime = campusEvent.EndDateTime,
+            Capacity = campusEvent.Capacity
+        };
         await PopulateCategoryOptionsAsync(model, cancellationToken);
         return View(model);
     }
@@ -204,10 +209,16 @@ public class EventsController(
             return Challenge();
         }
 
-        var draft = OwnedDraft(id, organizer.Id);
-        if (!await draft.AnyAsync(cancellationToken))
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var campusEvent = await FindOwnedEventForUpdateAsync(id, organizer.Id, cancellationToken);
+        if (campusEvent is null)
         {
             return EventNotFound();
+        }
+
+        if (campusEvent.Status == EventStatus.Cancelled)
+        {
+            return RejectCancelledEdit();
         }
 
         await ValidateCategoryAsync(model, cancellationToken);
@@ -217,29 +228,175 @@ public class EventsController(
             return View(model);
         }
 
-        // Keep ownership and Draft status in the SQL update predicate as well as the eligibility check.
-        var updated = await draft.ExecuteUpdateAsync(setters => setters
-            .SetProperty(campusEvent => campusEvent.Title, model.Title.Trim())
-            .SetProperty(campusEvent => campusEvent.Description, model.Description.Trim())
-            .SetProperty(campusEvent => campusEvent.CategoryId, model.CategoryId!.Value)
-            .SetProperty(campusEvent => campusEvent.Location, model.Location.Trim())
-            .SetProperty(campusEvent => campusEvent.StartDateTime, model.StartDateTime!.Value)
-            .SetProperty(campusEvent => campusEvent.EndDateTime, model.EndDateTime!.Value)
-            .SetProperty(campusEvent => campusEvent.Capacity, model.Capacity!.Value), cancellationToken);
+        campusEvent.Title = model.Title.Trim();
+        campusEvent.Description = model.Description.Trim();
+        campusEvent.CategoryId = model.CategoryId!.Value;
+        campusEvent.Location = model.Location.Trim();
+        campusEvent.StartDateTime = model.StartDateTime!.Value;
+        campusEvent.EndDateTime = model.EndDateTime!.Value;
+        campusEvent.Capacity = model.Capacity!.Value;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        TempData["StatusMessage"] = "Event updated successfully.";
+        return RedirectToAction(nameof(Manage));
+    }
 
-        return updated == 0 ? EventNotFound() : RedirectToAction(nameof(Manage));
+    [HttpPost]
+    [Authorize(Roles = RoleNames.Organizer)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Publish([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        var organizer = await userManager.GetUserAsync(User);
+        if (organizer is null)
+        {
+            return Challenge();
+        }
+
+        var campusEvent = await db.Events.SingleOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.OrganizerId == organizer.Id, cancellationToken);
+        if (campusEvent is null)
+        {
+            return EventNotFound();
+        }
+
+        if (campusEvent.Status != EventStatus.Draft)
+        {
+            TempData["ErrorMessage"] = "Only draft events can be published.";
+            return RedirectToAction(nameof(Manage));
+        }
+
+        var now = timeProvider.GetLocalNow().DateTime;
+        if (campusEvent.StartDateTime <= now)
+        {
+            TempData["ErrorMessage"] = "The event must start in the future to be published.";
+            return RedirectToAction(nameof(Manage));
+        }
+
+        campusEvent.Status = EventStatus.Published;
+        await db.SaveChangesAsync(cancellationToken);
+        TempData["StatusMessage"] = "Event published successfully.";
+        return RedirectToAction(nameof(Manage));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = RoleNames.Organizer)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cancel([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        var organizer = await userManager.GetUserAsync(User);
+        if (organizer is null)
+        {
+            return Challenge();
+        }
+
+        var campusEvent = await db.Events.SingleOrDefaultAsync(
+            candidate => candidate.Id == id && candidate.OrganizerId == organizer.Id, cancellationToken);
+        if (campusEvent is null)
+        {
+            return EventNotFound();
+        }
+
+        if (campusEvent.Status != EventStatus.Published)
+        {
+            TempData["ErrorMessage"] = "Only published events can be cancelled.";
+            return RedirectToAction(nameof(Manage));
+        }
+
+        var now = timeProvider.GetLocalNow().DateTime;
+        if (campusEvent.StartDateTime <= now)
+        {
+            TempData["ErrorMessage"] = "The event must start in the future to be cancelled.";
+            return RedirectToAction(nameof(Manage));
+        }
+
+        campusEvent.Status = EventStatus.Cancelled;
+        await db.SaveChangesAsync(cancellationToken);
+        TempData["StatusMessage"] = "Event cancelled successfully.";
+        return RedirectToAction(nameof(Manage));
+    }
+
+    [HttpGet]
+    [Authorize(Roles = RoleNames.Organizer)]
+    public async Task<IActionResult> Delete([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        var organizer = await userManager.GetUserAsync(User);
+        if (organizer is null)
+        {
+            return Challenge();
+        }
+
+        var draft = await OwnedDraft(id, organizer.Id)
+            .AsNoTracking()
+            .Include(campusEvent => campusEvent.Category)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return draft is null ? EventNotFound() : View(draft);
+    }
+
+    [HttpGet("Events/DeleteConfirmed/{id:int}")]
+    public IActionResult RejectDeleteConfirmationGet()
+    {
+        Response.Headers.Allow = "POST";
+        return StatusCode(StatusCodes.Status405MethodNotAllowed);
+    }
+
+    [HttpPost("Events/DeleteConfirmed/{id:int}")]
+    [Authorize(Roles = RoleNames.Organizer)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        var organizer = await userManager.GetUserAsync(User);
+        if (organizer is null)
+        {
+            return Challenge();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var campusEvent = await FindOwnedEventForUpdateAsync(id, organizer.Id, cancellationToken);
+        if (campusEvent is null)
+        {
+            return EventNotFound();
+        }
+
+        if (campusEvent.Status != EventStatus.Draft)
+        {
+            TempData["ErrorMessage"] = "Only draft events can be deleted.";
+            return RedirectToAction(nameof(Manage));
+        }
+
+        db.Events.Remove(campusEvent);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        TempData["StatusMessage"] = "Draft event permanently deleted.";
+        return RedirectToAction(nameof(Manage));
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken = default)
     {
-        var campusEvent = await UpcomingPublishedEvents()
+        var campusEvent = await db.Events
+            .AsNoTracking()
+            .Include(campusEvent => campusEvent.Category)
             .Include(campusEvent => campusEvent.Organizer)
-            .SingleOrDefaultAsync(campusEvent => campusEvent.Id == id, cancellationToken);
+            .SingleOrDefaultAsync(campusEvent => campusEvent.Id == id &&
+                (campusEvent.Status == EventStatus.Published || campusEvent.Status == EventStatus.Cancelled),
+                cancellationToken);
 
         return campusEvent is null ? EventNotFound() : View(campusEvent);
     }
 
     private NotFoundResult EventNotFound() => NotFound();
+
+    private IActionResult RejectCancelledEdit()
+    {
+        TempData["ErrorMessage"] = "Cancelled events cannot be edited.";
+        return RedirectToAction(nameof(Manage));
+    }
+
+    // The caller holds a transaction so the event stays eligible through the write.
+    private Task<Event?> FindOwnedEventForUpdateAsync(int id, string organizerId, CancellationToken cancellationToken) =>
+        db.Events
+            .FromSqlInterpolated($"SELECT * FROM [dbo].[Events] WITH (UPDLOCK) WHERE [Id] = {id} AND [OrganizerId] = {organizerId}")
+            .SingleOrDefaultAsync(cancellationToken);
 
     private IQueryable<Event> OwnedDraft(int id, string organizerId) =>
         db.Events.Where(campusEvent => campusEvent.Id == id &&

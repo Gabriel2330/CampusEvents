@@ -21,11 +21,12 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 | `docs/lesson-03/` | Catalog retrieval, pagination, and regression exercises |
 | `docs/lesson-04/` | Identity migration, seeding, account tests, Edge verification, and User Secrets |
 | `docs/lesson-05/` | Organizer management, event forms, regression checks, and guided exercises |
-| `RTM.MD` | Lessons 01 through 05 verification evidence |
+| `docs/lesson-06/` | Event lifecycle, manual verification, and guided exercises |
+| `RTM.MD` | Lessons 01 through 06 verification evidence |
 
 ## Requirements
 
-- Git to work with the `lesson-05` branch.
+- Git to work with the `lesson-06` branch.
 - The .NET 10 SDK to restore, build, test, and run the solution. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
 - The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
@@ -35,29 +36,36 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 Run the following commands from the root of the local repository in PowerShell.
 
 ```powershell
-git switch lesson-05
+git switch lesson-06
 dotnet restore CampusEvents.slnx
 dotnet tool restore
 ```
 
-Select a dedicated Lesson 05 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
+Select a dedicated Lesson 06 development catalog and store `ConnectionStrings:DefaultConnection` in User Secrets. The example uses a local SQL Server Express instance and Windows integrated authentication. Update the server and catalog for your environment. The setting is stored in your user profile outside the repository.
 
 ```powershell
-$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson05Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+$connection = 'Server=localhost\SQLEXPRESS;Database=CampusEventsLesson06Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 dotnet user-secrets set 'ConnectionStrings:DefaultConnection' $connection --project src/CampusEvents/CampusEvents.csproj
 ```
 
 Confirm the selected catalog and review its migration history if it already exists. Apply `InitialCreate` and `AddIdentityAuthentication` before starting in Development. The explicit migration connection targets the selected catalog. Use the [User Secrets procedure](docs/lesson-04/user-secrets.md) to configure both seed accounts before the first Development startup.
 
 ```powershell
-dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext --connection $connection -- --environment Testing
+$previousConnection = $env:ConnectionStrings__DefaultConnection
+$env:ConnectionStrings__DefaultConnection = $connection
+try {
+    dotnet ef database update --project src/CampusEvents/CampusEvents.csproj --context ApplicationDbContext --connection $connection -- --environment Testing
+    if ($LASTEXITCODE -ne 0) { throw 'Database migration failed.' }
+} finally {
+    $env:ConnectionStrings__DefaultConnection = $previousConnection
+}
 dotnet build CampusEvents.slnx
 dotnet run --project src/CampusEvents/CampusEvents.csproj --launch-profile http
 ```
 
 Open [http://localhost:5026/Events](http://localhost:5026/Events) using the `http` launch profile. Press `Ctrl+C` to stop the app.
 
-To exercise the organizer workflow, sign in with the Organizer account configured for the dedicated catalog and select **Organizer Events**. Create a draft with an existing category, an end time after the start, and a positive whole-number capacity. Select **Edit** for that draft on the management page, save a change, and check that the public catalog omits the draft.
+To exercise the organizer lifecycle, sign in as the configured Organizer and select **Organizer Events**. Create and publish a draft with a future start, verify it in the public catalog, edit it, then cancel it while it is still upcoming. Check its direct Details URL for the cancellation notice. Create a separate draft to exercise **Keep Event** and confirmed deletion.
 
 ## Automated tests
 
@@ -71,7 +79,7 @@ The final Lesson 02 build completed with 0 warnings and 0 errors. On SQL Server 
 
 The catalog at `/Events` lists events that are published and start after the current local time. It sorts by start time and then by event ID. In Lesson 02, an empty catalog displayed “There are no upcoming published events to display.” Lesson 03 displays “No upcoming published events match your filters.”
 
-Each event title links to `/Events/Details/{id}`. The details page shows the title, description, category, organizer, location, start, end, and capacity. An unknown ID or an event outside the public catalog returns HTTP 404.
+Each event title links to `/Events/Details/{id}`. Published and Cancelled events have public Details, including events whose start time has passed. Cancelled events display a cancellation notice. Drafts and unknown IDs return HTTP 404. The details page shows the title, description, category, organizer, location, start, end, and capacity.
 
 ## Development data
 
@@ -150,3 +158,26 @@ The corrective Edge run exercised Manage, Create, and Edit at 1366 px and 320 px
 5. [Independent invalid-input regression](docs/lesson-05/independent-invalid-input.md)
 6. [Ownership and protected-field tampering](docs/lesson-05/ownership-field-tampering.md)
 7. [Form validation design](docs/lesson-05/form-validation-design.md)
+
+## Lesson 06 — Organizer event lifecycle
+
+| State | Organizer actions and public visibility |
+| --- | --- |
+| Draft | Edit and confirmed permanent deletion. Publish is available only before the event starts. Drafts are excluded from public Events and Details. |
+| Published | Edit and View Details. Cancel is available only before the event starts. The public catalog lists upcoming Published events. |
+| Cancelled | View Details with a cancellation notice. Cancelled events are excluded from the catalog and closed to Organizer mutations. |
+
+Lifecycle writes require the Organizer role, the authenticated user's ownership, and an antiforgery-protected POST. The server uses the route ID and checks the current stored state. Publish and Cancel require a start strictly later than the server-local clock. Edit preserves ID, owner, status, and creation time. The Delete confirmation is read-only. Valid writes redirect to Manage, and success or business-rule rejection messages display once.
+
+The December 8, 2026 closeout compiled with **0 errors and 0 warnings** and ran **131 tests with 131 passed, 0 failed, and 0 skipped** on isolated SQL Server. This preserves the 127 cases before the guided exercises and adds three fixed-clock boundary cases and one focused ownership case. Edge verification used a published local copy and disposable catalogs.
+
+The registration-count conditions for Draft deletion and Published capacity changes remain pending. Their conceptual design introduces no Registration feature or migration. Accessibility evidence covers the tested Edge viewports, keyboard interactions, and sampled contrasts. Screen-reader announcements and broader conformance remain unverified. The full SRS was unavailable, so exact ID mappings without authoritative wording remain unresolved. [Lesson 06 traceability](RTM.MD#lesson-06-evidence)
+
+### Lesson 06 reports
+
+1. [Manual verification and closing regression](docs/lesson-06/manual-verification.md)
+2. [Transition matrix](docs/lesson-06/transition-matrix.md)
+3. [Boundary-time rule](docs/lesson-06/boundary-time-rule.md)
+4. [Forged ownership](docs/lesson-06/forged-ownership.md)
+5. [Feedback and accessibility](docs/lesson-06/feedback-accessibility.md)
+6. [Registration invariants](docs/lesson-06/registration-invariants.md)

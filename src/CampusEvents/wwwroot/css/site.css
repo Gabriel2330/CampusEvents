@@ -301,3 +301,54 @@ a {
 .event-meta dd {
   margin: 0;
 }
+
+.status-message,
+.error-message,
+.confirmation-panel {
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: 0.375rem;
+}
+
+.status-message {
+  color: #135b32;
+  background: #effaf2;
+}
+
+.error-message {
+  color: #8b2020;
+  background: #fff2f2;
+}
+
+.confirmation-panel {
+  border-color: #d6dfe8;
+  background: #f7faff;
+}
+
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.event-action-form {
+  margin: 0;
+}
+
+.event-action-form button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #075a9c;
+  border-radius: 0.375rem;
+  background: #075a9c;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.event-action-form .button-danger {
+  border-color: #8b2020;
+  background: #8b2020;
+}

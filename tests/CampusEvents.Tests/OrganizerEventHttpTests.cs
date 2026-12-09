@@ -15,9 +15,9 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     : IClassFixture<AuthenticationHttpFixture>
 {
     [Fact]
-    public async Task Manage_OrganizerSeesOwnEventsInAllStatesWithDraftOnlyEdit()
+    public async Task Manage_OrganizerSeesOwnEventsInAllStatesWithEditForDraftAndPublished()
     {
-        int[] ownDraftIds;
+        int[] editableIds;
         await using (var scope = fixture.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -36,8 +36,9 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
                 Organizer = new ApplicationUser { DisplayName = "Other Organizer" }
             });
             await db.SaveChangesAsync();
-            ownDraftIds = await db.Events
-                .Where(campusEvent => campusEvent.OrganizerId == draft.OrganizerId && campusEvent.Status == EventStatus.Draft)
+            editableIds = await db.Events
+                .Where(campusEvent => campusEvent.OrganizerId == draft.OrganizerId &&
+                    (campusEvent.Status == EventStatus.Draft || campusEvent.Status == EventStatus.Published))
                 .OrderBy(campusEvent => campusEvent.StartDateTime)
                 .ThenBy(campusEvent => campusEvent.Id)
                 .Select(campusEvent => campusEvent.Id).ToArrayAsync();
@@ -60,8 +61,40 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         Assert.Contains("<dd>Cancelled</dd>", html);
         Assert.Matches("Welcome Mixer Planning Draft</h2>\\s*<dl class=\"event-meta\">(?:(?!</dl>).)*" +
             "<dt>Location</dt>\\s*<dd>Student Center</dd>", html.ReplaceLineEndings(" "));
-        Assert.Equal(ownDraftIds, Regex.Matches(html, "href=\"/Events/Edit/([0-9]+)\"")
+        Assert.Equal(editableIds, Regex.Matches(html, "href=\"/Events/Edit/([0-9]+)\"")
             .Select(link => int.Parse(link.Groups[1].Value)));
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Draft, 1)]
+    [InlineData(EventStatus.Draft, 0)]
+    [InlineData(EventStatus.Draft, -1)]
+    [InlineData(EventStatus.Published, 1)]
+    [InlineData(EventStatus.Published, 0)]
+    [InlineData(EventStatus.Published, -1)]
+    [InlineData(EventStatus.Cancelled, 1)]
+    public async Task Manage_ShowsExpectedActionsForStatusAndStartTime(EventStatus status, int startOffsetSeconds)
+    {
+        var clock = fixture.Services.GetRequiredService<TimeProvider>();
+        var candidate = await SeedEventAsync(status, start: clock.GetLocalNow().DateTime.AddSeconds(startOffsetSeconds));
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var html = await organizer.GetStringAsync("/Events/Manage");
+        var card = Regex.Match(html, $"<li class=\"event-management-item\">\\s*<h2>{Regex.Escape(candidate.Title)}</h2>.*?</li>",
+            RegexOptions.Singleline);
+        Assert.True(card.Success);
+        Assert.Contains("<dt>Location</dt>", card.Value);
+        Assert.Contains("<dd>Original location</dd>", card.Value);
+        Assert.Equal(status is EventStatus.Published or EventStatus.Cancelled,
+            card.Value.Contains($"href=\"/Events/Details/{candidate.Id}\""));
+        Assert.Equal(status is EventStatus.Draft or EventStatus.Published,
+            card.Value.Contains($"href=\"/Events/Edit/{candidate.Id}\""));
+        Assert.Equal(status == EventStatus.Draft,
+            card.Value.Contains($"href=\"/Events/Delete/{candidate.Id}\""));
+        Assert.Equal(status == EventStatus.Draft && startOffsetSeconds > 0,
+            card.Value.Contains($"action=\"/Events/Publish/{candidate.Id}\""));
+        Assert.Equal(status == EventStatus.Published && startOffsetSeconds > 0,
+            card.Value.Contains($"action=\"/Events/Cancel/{candidate.Id}\""));
     }
 
     [Theory]
@@ -242,15 +275,18 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         Assert.Equal(count, await CountEventsAsync());
     }
 
-    [Fact]
-    public async Task EditEvent_LoadsOwnDraftAndUpdatesOnlyAllowedFieldsFromRoute()
+    [Theory]
+    [InlineData(EventStatus.Draft)]
+    [InlineData(EventStatus.Published)]
+    public async Task EditEvent_LoadsOwnEditableEventAndUpdatesOnlyAllowedFieldsFromRoute(EventStatus status)
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
+        var draft = await SeedEventAsync(status);
         using var client = fixture.CreateClient();
         await SignInOrganizerAsync(client);
         var path = $"/Events/Edit/{draft.Id}";
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
-        Assert.Contains("<h1>Edit Draft Event</h1>", html);
+        Assert.Contains("<h1>Edit Event</h1>", html);
+        Assert.Contains("Use this form to update an owned Draft or Published Event.", html);
         Assert.Contains($"action=\"{path}\"", html);
         Assert.Contains($"value=\"{draft.Title}\"", html);
         Assert.Contains($"value=\"{draft.Location}\"", html);
@@ -263,14 +299,14 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         Assert.DoesNotContain("name=\"Status\"", html);
         Assert.DoesNotContain("name=\"CreatedAt\"", html);
 
-        var title = $"Edited draft {Guid.NewGuid():N}";
+        var title = $"Edited event {Guid.NewGuid():N}";
         var careerId = await CategoryIdAsync("Career");
         var values = EventFormValues($"  {title}  ", careerId, ReadToken(html));
         values["Description"] = "  New description  ";
         values["Location"] = "  New location  ";
         values["Id"] = int.MaxValue.ToString();
         values["OrganizerId"] = "seed-administrator-001";
-        values["Status"] = "Published";
+        values["Status"] = status == EventStatus.Draft ? "Published" : "Cancelled";
         values["CreatedAt"] = "2001-01-01T01:00";
         var count = await CountEventsAsync();
         using var save = await PostAsync(client, path, values);
@@ -289,24 +325,38 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         Assert.Equal(new DateTime(2027, 1, 10, 10, 0, 0), saved.StartDateTime);
         Assert.Equal(new DateTime(2027, 1, 10, 11, 0, 0), saved.EndDateTime);
         Assert.Equal(20, saved.Capacity);
-        Assert.Contains(title, await client.GetStringAsync("/Events/Manage"));
+        var manage = await client.GetStringAsync("/Events/Manage");
+        Assert.Contains(title, manage);
+        Assert.Contains("role=\"status\">Event updated successfully.</p>", manage);
+        Assert.DoesNotContain("Event updated successfully.", await client.GetStringAsync("/Events/Manage"));
 
         using var visitor = fixture.CreateClient();
-        Assert.Contains("No upcoming published events match your filters.",
-            await visitor.GetStringAsync(QueryHelpers.AddQueryString("/Events", "search", title)));
-        using var details = await visitor.GetAsync($"/Events/Details/{draft.Id}");
-        Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
+        var catalog = await visitor.GetStringAsync(QueryHelpers.AddQueryString("/Events", "search", title));
+        var detailsPath = $"/Events/Details/{draft.Id}";
+        using var details = await visitor.GetAsync(detailsPath);
+        if (status == EventStatus.Published)
+        {
+            Assert.Contains($"href=\"{detailsPath}\"", catalog);
+            Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+            Assert.Contains(title, await details.Content.ReadAsStringAsync());
+        }
+        else
+        {
+            Assert.Contains("No upcoming published events match your filters.", catalog);
+            Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
+        }
     }
 
     [Theory]
     [InlineData(EventStatus.Draft, true)]
-    [InlineData(EventStatus.Published, false)]
+    [InlineData(EventStatus.Published, true)]
     [InlineData(EventStatus.Cancelled, false)]
+    [InlineData(EventStatus.Cancelled, true)]
     [InlineData(null, false)]
     public async Task EditEvent_RejectsIneligibleGetAndATamperedPostUrl(EventStatus? status, bool foreignOwner)
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
-        var target = status is { } targetStatus ? await SeedEventForEditAsync(targetStatus, foreignOwner) : null;
+        var draft = await SeedEventAsync(EventStatus.Draft);
+        var target = status is { } targetStatus ? await SeedEventAsync(targetStatus, foreignOwner) : null;
         using var client = fixture.CreateClient();
         await SignInOrganizerAsync(client);
         var form = await client.GetStringAsync($"/Events/Edit/{draft.Id}");
@@ -315,9 +365,30 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         values["Id"] = draft.Id.ToString();
         var attemptedPath = $"/Events/Edit/{target?.Id ?? int.MaxValue}";
         using var get = await client.GetAsync(attemptedPath);
+        var ownedCancelled = status == EventStatus.Cancelled && !foreignOwner;
+        if (ownedCancelled)
+        {
+            AssertRedirect(get, "/Events/Manage");
+            Assert.Contains("role=\"alert\">Cancelled events cannot be edited.</p>",
+                await client.GetStringAsync("/Events/Manage"));
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+        }
+
         using var post = await PostAsync(client, attemptedPath, values);
-        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        if (ownedCancelled)
+        {
+            AssertRedirect(post, "/Events/Manage");
+            Assert.Contains("role=\"alert\">Cancelled events cannot be edited.</p>",
+                await client.GetStringAsync("/Events/Manage"));
+            Assert.DoesNotContain("Cancelled events cannot be edited.", await client.GetStringAsync("/Events/Manage"));
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        }
         Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
         if (target is not null)
         {
@@ -326,11 +397,13 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     }
 
     [Theory]
-    [InlineData("EndDateTime", "2027-01-10T09:00", "End date and time must be after start date and time.")]
-    [InlineData("CategoryId", "2147483647", "Select an existing category.")]
-    public async Task EditEvent_RetainsInvalidInputWithoutPartialChanges(string field, string value, string error)
+    [InlineData(EventStatus.Draft, "EndDateTime", "2027-01-10T09:00", "End date and time must be after start date and time.")]
+    [InlineData(EventStatus.Draft, "CategoryId", "2147483647", "Select an existing category.")]
+    [InlineData(EventStatus.Published, "EndDateTime", "2027-01-10T09:00", "End date and time must be after start date and time.")]
+    [InlineData(EventStatus.Published, "CategoryId", "2147483647", "Select an existing category.")]
+    public async Task EditEvent_RetainsInvalidInputWithoutPartialChanges(EventStatus status, string field, string value, string error)
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
+        var draft = await SeedEventAsync(status);
         using var client = fixture.CreateClient();
         await SignInOrganizerAsync(client);
         var path = $"/Events/Edit/{draft.Id}";
@@ -349,9 +422,9 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     [Theory]
     [InlineData(EventStatus.Published)]
     [InlineData(EventStatus.Cancelled)]
-    public async Task EditEvent_RejectsAStatusChangeBetweenGetAndPost(EventStatus newStatus)
+    public async Task EditEvent_UsesCurrentStatusWhenItChangesBetweenGetAndPost(EventStatus newStatus)
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
+        var draft = await SeedEventAsync(EventStatus.Draft);
         using var client = fixture.CreateClient();
         await SignInOrganizerAsync(client);
         var path = $"/Events/Edit/{draft.Id}";
@@ -366,15 +439,30 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         }
 
         using var response = await PostAsync(client, path, values);
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        AssertRedirect(response, "/Events/Manage");
         draft.Status = newStatus;
+        var manage = await client.GetStringAsync("/Events/Manage");
+        if (newStatus == EventStatus.Published)
+        {
+            Assert.Contains("role=\"status\">Event updated successfully.</p>", manage);
+            draft.Title = values["Title"];
+            draft.Description = values["Description"];
+            draft.Location = values["Location"];
+            draft.StartDateTime = new DateTime(2027, 1, 10, 10, 0, 0);
+            draft.EndDateTime = new DateTime(2027, 1, 10, 11, 0, 0);
+            draft.Capacity = 20;
+        }
+        else
+        {
+            Assert.Contains("role=\"alert\">Cancelled events cannot be edited.</p>", manage);
+        }
         Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
     }
 
     [Fact]
     public async Task EditEvent_RejectsAnOrganizerPostWithoutAntiforgery()
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
+        var draft = await SeedEventAsync(EventStatus.Draft);
         using var client = fixture.CreateClient();
         await SignInOrganizerAsync(client);
         var path = $"/Events/Edit/{draft.Id}";
@@ -385,16 +473,28 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
         Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
     }
 
-    [Fact]
-    public async Task EditEvent_ChallengesVisitorsAndDeniesAdministratorsWithoutOrganizerRole()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditEvent_ChallengesVisitorsAndDeniesUsersWithoutOrganizerRole(bool administrator)
     {
-        var draft = await SeedEventForEditAsync(EventStatus.Draft);
+        var draft = await SeedEventAsync(EventStatus.Draft);
         var path = $"/Events/Edit/{draft.Id}";
         using var visitor = fixture.CreateClient();
         using var challenge = await visitor.GetAsync(path);
         AssertLoginChallenge(challenge, path);
+        using var postChallenge = await PostAsync(visitor, path, new());
+        AssertLoginChallenge(postChallenge, path);
         using var client = fixture.CreateClient();
-        using var login = await LoginAsync(client, AuthenticationHttpFixture.AdministratorEmail, fixture.AdministratorPassword);
+        var email = administrator ? AuthenticationHttpFixture.AdministratorEmail : NewEmail();
+        var password = administrator ? fixture.AdministratorPassword : AuthenticationHttpFixture.NewPassword();
+        if (!administrator)
+        {
+            using var registration = await RegisterAsync(client, email, password, password);
+            AssertRedirect(registration, "/Events");
+        }
+
+        using var login = await LoginAsync(client, email, password);
         AssertRedirect(login, "/Events");
         await AssertDeniedAsync(client, path);
         using var post = await PostAsync(client, path, new Dictionary<string, string>());
@@ -474,7 +574,7 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
     {
         using var firstClient = fixture.CreateClient();
         await SignInOrganizerAsync(firstClient);
-        var own = await SeedEventForEditAsync(EventStatus.Draft);
+        var own = await SeedEventAsync(EventStatus.Draft);
         using var secondClient = fixture.CreateClient();
         var secondEmail = NewEmail();
         var secondPassword = AuthenticationHttpFixture.NewPassword();
@@ -546,7 +646,436 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
             "Editable title updated; foreign row unchanged.");
     }
 
-    private async Task<Event> SeedEventForEditAsync(EventStatus status, bool foreignOwner = false)
+    [Fact]
+    public async Task Publish_PersistsOnlyStatusShowsInCatalogAndConsumesFeedback()
+    {
+        var draft = await SeedEventAsync(EventStatus.Draft);
+        var other = await SeedEventAsync(EventStatus.Draft);
+        var path = $"/Events/Publish/{draft.Id}";
+        var catalog = QueryHelpers.AddQueryString("/Events", "search", draft.Title);
+        using var organizer = fixture.CreateClient();
+        using var visitor = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var detailsPath = $"/Events/Details/{draft.Id}";
+        Assert.DoesNotContain($"href=\"{detailsPath}\"", await visitor.GetStringAsync(catalog));
+
+        var manage = await organizer.GetStringAsync("/Events/Manage");
+        var form = Regex.Match(manage, $"<form(?=[^>]*action=\"{path}\")(?=[^>]*method=\"post\")[^>]*>.*?</form>", RegexOptions.Singleline);
+        Assert.True(form.Success, "Expected a Publish form for the future draft.");
+        var fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadToken(form.Value),
+            ["Id"] = other.Id.ToString(),
+            ["Title"] = "Should not replace the title",
+            ["OrganizerId"] = "seed-administrator-001",
+            ["Status"] = "Cancelled",
+            ["CreatedAt"] = "2001-01-01T01:00"
+        };
+        using var publish = await PostAsync(organizer, path, fields);
+        AssertRedirect(publish, "/Events/Manage");
+        draft.Status = EventStatus.Published;
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+        Assert.Equivalent(other, await ReadEventAsync(other.Id), strict: true);
+        Assert.Contains($"href=\"{detailsPath}\"", await visitor.GetStringAsync(catalog));
+        Assert.Contains(draft.Title, await visitor.GetStringAsync(detailsPath));
+
+        var feedback = await organizer.GetStringAsync("/Events/Manage");
+        Assert.Contains("role=\"status\">Event published successfully.</p>", feedback);
+        Assert.DoesNotContain($"action=\"{path}\"", feedback);
+        Assert.DoesNotContain("Event published successfully.", await organizer.GetStringAsync("/Events/Manage"));
+
+        using var repeat = await PostAsync(organizer, path, fields);
+        AssertRedirect(repeat, "/Events/Manage");
+        Assert.Contains("role=\"alert\">Only draft events can be published.</p>",
+            await organizer.GetStringAsync("/Events/Manage"));
+        Assert.DoesNotContain("Only draft events can be published.", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Draft, -1, "The event must start in the future to be published.")]
+    [InlineData(EventStatus.Draft, 0, "The event must start in the future to be published.")]
+    [InlineData(EventStatus.Cancelled, 1, "Only draft events can be published.")]
+    public async Task Publish_RejectsIneligibleEventAndKeepsSqlRow(
+        EventStatus status, int startOffsetSeconds, string expectedError)
+    {
+        var clock = fixture.Services.GetRequiredService<TimeProvider>();
+        var candidate = await SeedEventAsync(status, start: clock.GetLocalNow().DateTime.AddSeconds(startOffsetSeconds));
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var path = $"/Events/Publish/{candidate.Id}";
+        var manage = await organizer.GetStringAsync("/Events/Manage");
+        Assert.DoesNotContain($"action=\"{path}\"", manage);
+
+        using var post = await PostAsync(organizer, path,
+            new() { ["__RequestVerificationToken"] = ReadToken(manage) });
+        AssertRedirect(post, "/Events/Manage");
+        Assert.Contains($"role=\"alert\">{expectedError}</p>", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData("Publish", EventStatus.Draft)]
+    [InlineData("Cancel", EventStatus.Published)]
+    public async Task LifecyclePost_ReturnsNotFoundForForeignAndMissingIds(string action, EventStatus status)
+    {
+        var foreign = await SeedEventAsync(status, foreignOwner: true);
+        var before = await ReadEventsAsync();
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var token = ReadToken(await organizer.GetStringAsync("/Events/Manage"));
+
+        foreach (var id in new[] { foreign.Id, int.MaxValue })
+        {
+            using var post = await PostAsync(organizer, $"/Events/{action}/{id}",
+                new() { ["__RequestVerificationToken"] = token });
+            Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        }
+        Assert.Equivalent(before, await ReadEventsAsync(), strict: true);
+    }
+
+    [Theory]
+    [InlineData("Publish", EventStatus.Draft, HttpStatusCode.NotFound, null)]
+    [InlineData("Cancel", EventStatus.Published, HttpStatusCode.NotFound, null)]
+    [InlineData("DeleteConfirmed", EventStatus.Draft, HttpStatusCode.MethodNotAllowed, "Delete")]
+    public async Task LifecyclePost_RejectsVisitorParticipantMissingTokenAndGet(
+        string action, EventStatus status, HttpStatusCode expectedGetStatus, string? confirmationAction)
+    {
+        var candidate = await SeedEventAsync(status);
+        var path = $"/Events/{action}/{candidate.Id}";
+        using var visitor = fixture.CreateClient();
+        using var challenge = await PostAsync(visitor, path, new());
+        AssertLoginChallenge(challenge, path);
+
+        using var participant = fixture.CreateClient();
+        var email = NewEmail();
+        var password = AuthenticationHttpFixture.NewPassword();
+        using var registration = await RegisterAsync(participant, email, password, password);
+        AssertRedirect(registration, "/Events");
+        using var login = await LoginAsync(participant, email, password);
+        AssertRedirect(login, "/Events");
+        using var denied = await PostAsync(participant, path, new());
+        Assert.Equal(HttpStatusCode.Redirect, denied.StatusCode);
+        var deniedUrl = new Uri(participant.BaseAddress!, Assert.IsType<Uri>(denied.Headers.Location).OriginalString);
+        Assert.Equal("/Account/AccessDenied", deniedUrl.AbsolutePath);
+        using var forbidden = await participant.GetAsync(deniedUrl);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        if (confirmationAction is not null)
+        {
+            var confirmationPath = $"/Events/{confirmationAction}/{candidate.Id}";
+            using var confirmationChallenge = await visitor.GetAsync(confirmationPath);
+            AssertLoginChallenge(confirmationChallenge, confirmationPath);
+            await AssertDeniedAsync(participant, confirmationPath);
+        }
+
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        using var noToken = await PostAsync(organizer, path, new());
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        using var get = await organizer.GetAsync(path);
+        Assert.Equal(expectedGetStatus, get.StatusCode);
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+    }
+
+    [Fact]
+    public async Task Cancel_PreservesRowRemovesCatalogLinkAndKeepsPublicDetails()
+    {
+        var candidate = await SeedEventAsync(EventStatus.Published);
+        var other = await SeedEventAsync(EventStatus.Published);
+        var path = $"/Events/Cancel/{candidate.Id}";
+        var detailsPath = $"/Events/Details/{candidate.Id}";
+        var catalog = QueryHelpers.AddQueryString("/Events", "search", candidate.Title);
+        using var organizer = fixture.CreateClient();
+        using var visitor = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        Assert.Contains($"href=\"{detailsPath}\"", await visitor.GetStringAsync(catalog));
+
+        var manage = await organizer.GetStringAsync("/Events/Manage");
+        var form = Regex.Match(manage, $"<form(?=[^>]*action=\"{path}\")(?=[^>]*method=\"post\")[^>]*>.*?</form>", RegexOptions.Singleline);
+        Assert.True(form.Success, "Expected a Cancel form for the future published event.");
+        var fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadToken(form.Value),
+            ["Id"] = other.Id.ToString(),
+            ["Title"] = "Should not replace the title",
+            ["OrganizerId"] = "seed-administrator-001",
+            ["Status"] = "Draft",
+            ["CreatedAt"] = "2001-01-01T01:00"
+        };
+        using var cancellation = await PostAsync(organizer, path, fields);
+        AssertRedirect(cancellation, "/Events/Manage");
+        candidate.Status = EventStatus.Cancelled;
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+        Assert.Equivalent(other, await ReadEventAsync(other.Id), strict: true);
+
+        Assert.DoesNotContain($"href=\"{detailsPath}\"", await visitor.GetStringAsync(catalog));
+        using var details = await visitor.GetAsync(detailsPath);
+        Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        var detailsHtml = await details.Content.ReadAsStringAsync();
+        Assert.Contains(candidate.Title, detailsHtml);
+        Assert.Contains("role=\"status\">This Event has been cancelled.</p>", detailsHtml);
+
+        var feedback = await organizer.GetStringAsync("/Events/Manage");
+        Assert.Contains("role=\"status\">Event cancelled successfully.</p>", feedback);
+        Assert.DoesNotContain($"action=\"{path}\"", feedback);
+        Assert.DoesNotContain($"action=\"/Events/Publish/{candidate.Id}\"", feedback);
+        Assert.DoesNotContain("Event cancelled successfully.", await organizer.GetStringAsync("/Events/Manage"));
+
+        using var repeat = await PostAsync(organizer, path, fields);
+        AssertRedirect(repeat, "/Events/Manage");
+        Assert.Contains("role=\"alert\">Only published events can be cancelled.</p>",
+            await organizer.GetStringAsync("/Events/Manage"));
+        Assert.DoesNotContain("Only published events can be cancelled.", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+
+        using var republish = await PostAsync(organizer, $"/Events/Publish/{candidate.Id}", fields);
+        AssertRedirect(republish, "/Events/Manage");
+        Assert.Contains("role=\"alert\">Only draft events can be published.</p>",
+            await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Draft, 1, "Only published events can be cancelled.")]
+    [InlineData(EventStatus.Published, -1, "The event must start in the future to be cancelled.")]
+    [InlineData(EventStatus.Published, 0, "The event must start in the future to be cancelled.")]
+    public async Task Cancel_RejectsIneligibleEventAndKeepsSqlRow(
+        EventStatus status, int startOffsetSeconds, string expectedError)
+    {
+        var clock = fixture.Services.GetRequiredService<TimeProvider>();
+        var candidate = await SeedEventAsync(status, start: clock.GetLocalNow().DateTime.AddSeconds(startOffsetSeconds));
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var path = $"/Events/Cancel/{candidate.Id}";
+        var manage = await organizer.GetStringAsync("/Events/Manage");
+        Assert.DoesNotContain($"action=\"{path}\"", manage);
+
+        using var post = await PostAsync(organizer, path,
+            new() { ["__RequestVerificationToken"] = ReadToken(manage) });
+        AssertRedirect(post, "/Events/Manage");
+        Assert.Contains($"role=\"alert\">{expectedError}</p>", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+    }
+
+    [Fact]
+    public async Task Delete_ConfirmationAndKeepAreReadOnly_ConfirmedPostDeletesOnlyRouteDraft()
+    {
+        var draft = await SeedEventAsync(EventStatus.Draft);
+        var other = await SeedEventAsync(EventStatus.Draft);
+        var before = await ReadEventsAsync();
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var confirmationPath = $"/Events/Delete/{draft.Id}";
+        var postPath = $"/Events/DeleteConfirmed/{draft.Id}";
+        Assert.Contains($"href=\"{confirmationPath}\"", await organizer.GetStringAsync("/Events/Manage"));
+
+        var confirmation = await organizer.GetStringAsync(confirmationPath);
+        Assert.Contains("Delete Draft Event</h1>", confirmation);
+        Assert.Contains("This will permanently delete the draft event.", confirmation);
+        Assert.Contains($"<dd>{draft.Title}</dd>", confirmation);
+        Assert.Contains("<dd>Draft</dd>", confirmation);
+        Assert.Contains("<dd>Academic</dd>", confirmation);
+        Assert.Contains($"<time datetime=\"{draft.StartDateTime:s}\"", confirmation);
+        var form = Regex.Match(confirmation,
+            $"<form(?=[^>]*action=\"{postPath}\")(?=[^>]*method=\"post\")[^>]*>.*?</form>", RegexOptions.Singleline);
+        Assert.True(form.Success);
+        Assert.Contains("Permanently Delete Draft</button>", form.Value);
+        Assert.Equivalent(before, await ReadEventsAsync(), strict: true);
+
+        var keepLink = Regex.Match(confirmation, "<a[^>]*href=\"([^\"]+)\"[^>]*>Keep Event</a>");
+        Assert.True(keepLink.Success);
+        Assert.Equal("/Events/Manage", keepLink.Groups[1].Value);
+        await organizer.GetStringAsync(keepLink.Groups[1].Value);
+        Assert.Equivalent(before, await ReadEventsAsync(), strict: true);
+
+        var values = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadToken(form.Value),
+            ["Id"] = other.Id.ToString()
+        };
+        using var deletion = await PostAsync(organizer, postPath, values);
+        AssertRedirect(deletion, "/Events/Manage");
+        var remaining = before.Where(row => row.Id != draft.Id).ToList();
+        Assert.Equivalent(remaining, await ReadEventsAsync(), strict: true);
+
+        var feedback = await organizer.GetStringAsync("/Events/Manage");
+        Assert.Contains("role=\"status\">Draft event permanently deleted.</p>", feedback);
+        Assert.DoesNotContain(draft.Title, feedback);
+        Assert.DoesNotContain("Draft event permanently deleted.", await organizer.GetStringAsync("/Events/Manage"));
+        using var repeat = await PostAsync(organizer, postPath, values);
+        Assert.Equal(HttpStatusCode.NotFound, repeat.StatusCode);
+        Assert.Equivalent(remaining, await ReadEventsAsync(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Published)]
+    [InlineData(EventStatus.Cancelled)]
+    public async Task Delete_RejectsNonDraftAndKeepsSqlRow(EventStatus status)
+    {
+        var candidate = await SeedEventAsync(status);
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var manage = await organizer.GetStringAsync("/Events/Manage");
+        Assert.DoesNotContain($"href=\"/Events/Delete/{candidate.Id}\"", manage);
+        using var confirmation = await organizer.GetAsync($"/Events/Delete/{candidate.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, confirmation.StatusCode);
+        using var post = await PostAsync(organizer, $"/Events/DeleteConfirmed/{candidate.Id}",
+            new() { ["__RequestVerificationToken"] = ReadToken(manage) });
+        AssertRedirect(post, "/Events/Manage");
+        Assert.Contains("role=\"alert\">Only draft events can be deleted.</p>",
+            await organizer.GetStringAsync("/Events/Manage"));
+        Assert.DoesNotContain("Only draft events can be deleted.", await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+    }
+
+    [Fact]
+    public async Task Delete_RejectsForeignAndMissingIdsOnGetAndPost()
+    {
+        var foreign = await SeedEventAsync(EventStatus.Draft, foreignOwner: true);
+        var before = await ReadEventsAsync();
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var token = ReadToken(await organizer.GetStringAsync("/Events/Manage"));
+
+        foreach (var id in new[] { foreign.Id, int.MaxValue })
+        {
+            using var confirmation = await organizer.GetAsync($"/Events/Delete/{id}");
+            Assert.Equal(HttpStatusCode.NotFound, confirmation.StatusCode);
+            using var post = await PostAsync(organizer, $"/Events/DeleteConfirmed/{id}",
+                new() { ["__RequestVerificationToken"] = token });
+            Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        }
+        Assert.Equivalent(before, await ReadEventsAsync(), strict: true);
+    }
+
+    [Fact]
+    public async Task Delete_RejectsWhenDraftWasPublishedAfterConfirmation()
+    {
+        var draft = await SeedEventAsync(EventStatus.Draft);
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+        var confirmation = await organizer.GetStringAsync($"/Events/Delete/{draft.Id}");
+        var fields = new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadToken(confirmation) };
+        using var publish = await PostAsync(organizer, $"/Events/Publish/{draft.Id}", fields);
+        AssertRedirect(publish, "/Events/Manage");
+        draft.Status = EventStatus.Published;
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+
+        using var post = await PostAsync(organizer, $"/Events/DeleteConfirmed/{draft.Id}", fields);
+        AssertRedirect(post, "/Events/Manage");
+        Assert.Contains("role=\"alert\">Only draft events can be deleted.</p>",
+            await organizer.GetStringAsync("/Events/Manage"));
+        Assert.Equivalent(draft, await ReadEventAsync(draft.Id), strict: true);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task LifecycleBoundary_RequiresStartStrictlyAfterNow(int offsetSeconds, bool eligible)
+    {
+        var now = fixture.Services.GetRequiredService<TimeProvider>().GetLocalNow().DateTime;
+        var start = now.AddSeconds(offsetSeconds);
+        var draft = await SeedEventAsync(EventStatus.Draft, start: start);
+        var published = await SeedEventAsync(EventStatus.Published, start: start);
+        using var organizer = fixture.CreateClient();
+        await SignInOrganizerAsync(organizer);
+
+        foreach (var (candidate, action, newStatus, success, error) in new[]
+        {
+            (draft, "Publish", EventStatus.Published, "Event published successfully.",
+                "The event must start in the future to be published."),
+            (published, "Cancel", EventStatus.Cancelled, "Event cancelled successfully.",
+                "The event must start in the future to be cancelled.")
+        })
+        {
+            Assert.Equal(offsetSeconds, (candidate.StartDateTime - now).TotalSeconds);
+            Assert.True(candidate.EndDateTime > candidate.StartDateTime);
+            var beforeStatus = candidate.Status;
+            var token = ReadToken(await organizer.GetStringAsync("/Events/Manage"));
+            using var response = await PostAsync(organizer, $"/Events/{action}/{candidate.Id}",
+                new() { ["__RequestVerificationToken"] = token });
+            AssertRedirect(response, "/Events/Manage");
+            using var manage = await organizer.GetAsync("/Events/Manage");
+            Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
+            var html = await manage.Content.ReadAsStringAsync();
+            if (eligible)
+            {
+                Assert.Contains($"role=\"status\">{success}</p>", html);
+                candidate.Status = newStatus;
+            }
+            else
+            {
+                Assert.Contains($"role=\"alert\">{error}</p>", html);
+            }
+
+            Assert.Equivalent(candidate, await ReadEventAsync(candidate.Id), strict: true);
+            output.WriteLine($"{action}, ID {candidate.Id}, now={now:s}, start={candidate.StartDateTime:s}, " +
+                $"end={candidate.EndDateTime:s}, offset {offsetSeconds:+0;-0;0}s: HTTP 302 -> 200; SQL {beforeStatus} -> " +
+                $"{candidate.Status}; all other fields unchanged.");
+        }
+    }
+
+    [Fact]
+    public async Task ForgedOwnership_SecondOrganizerTokenCannotModifyFirstOrganizersEvents()
+    {
+        var firstDraft = await SeedEventAsync(EventStatus.Draft);
+        var firstPublished = await SeedEventAsync(EventStatus.Published);
+        using var firstClient = fixture.CreateClient();
+        await SignInOrganizerAsync(firstClient);
+        var firstManage = await firstClient.GetStringAsync("/Events/Manage");
+        Assert.Contains(firstDraft.Title, firstManage);
+        Assert.Contains(firstPublished.Title, firstManage);
+
+        using var secondClient = fixture.CreateClient();
+        var email = NewEmail();
+        var password = AuthenticationHttpFixture.NewPassword();
+        using var registration = await RegisterAsync(secondClient, email, password, password);
+        AssertRedirect(registration, "/Events");
+        string secondOrganizerId;
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var secondOrganizer = Assert.IsType<ApplicationUser>(await users.FindByEmailAsync(email));
+            secondOrganizerId = secondOrganizer.Id;
+            Assert.True((await users.AddToRoleAsync(secondOrganizer, RoleNames.Organizer)).Succeeded);
+        }
+
+        using var login = await LoginAsync(secondClient, email, password);
+        AssertRedirect(login, "/Events");
+        var title = $"Second organizer ownership exercise {Guid.NewGuid():N}";
+        var createValues = await CreateEventValuesAsync(secondClient, title);
+        using var create = await PostAsync(secondClient, "/Events/Create", createValues);
+        AssertRedirect(create, "/Events/Manage");
+        var before = await ReadEventsAsync();
+        var secondDraft = Assert.Single(before, row => row.Title == title);
+        Assert.Equal(secondOrganizerId, secondDraft.OrganizerId);
+        Assert.NotEqual(firstDraft.OrganizerId, secondDraft.OrganizerId);
+        var secondForm = await secondClient.GetStringAsync($"/Events/Edit/{secondDraft.Id}");
+        var token = ReadToken(secondForm);
+        var editValues = EventFormValues("Forged title", firstDraft.CategoryId, token);
+        editValues["Id"] = secondDraft.Id.ToString();
+        editValues["OrganizerId"] = secondOrganizerId;
+        editValues["Status"] = nameof(EventStatus.Cancelled);
+
+        foreach (var (action, id) in new[]
+        {
+            ("Publish", firstDraft.Id),
+            ("Cancel", firstPublished.Id),
+            ("DeleteConfirmed", firstDraft.Id),
+            ("Edit", firstDraft.Id)
+        })
+        {
+            var values = action == "Edit" ? editValues : new() { ["__RequestVerificationToken"] = token };
+            using var post = await PostAsync(secondClient, $"/Events/{action}/{id}", values);
+            Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+            Assert.Equivalent(before, await ReadEventsAsync(), strict: true);
+            output.WriteLine($"Organizer B POST /Events/{action}/{id}: HTTP 404; all {before.Count} SQL event snapshots unchanged.");
+        }
+    }
+
+    private async Task<Event> SeedEventAsync(EventStatus status, bool foreignOwner = false, DateTime? start = null)
     {
         await using var scope = fixture.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -561,13 +1090,14 @@ public class OrganizerEventHttpTests(AuthenticationHttpFixture fixture, ITestOut
             organizerId = other.Id;
         }
 
+        var startDateTime = start ?? new DateTime(2027, 2, 1, 10, 0, 0);
         var draft = new Event
         {
             Title = $"Edit fixture {Guid.NewGuid():N}",
             Description = "Original description",
             Location = "Original location",
-            StartDateTime = new DateTime(2027, 2, 1, 10, 0, 0),
-            EndDateTime = new DateTime(2027, 2, 1, 11, 0, 0),
+            StartDateTime = startDateTime,
+            EndDateTime = startDateTime.AddHours(1),
             CreatedAt = new DateTime(2026, 12, 8, 13, 0, 0),
             Capacity = 35,
             CategoryId = await db.Categories.Where(category => category.Name == "Academic").Select(category => category.Id).SingleAsync(),

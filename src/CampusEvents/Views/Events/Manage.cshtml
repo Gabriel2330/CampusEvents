@@ -1,13 +1,24 @@
 @model IReadOnlyList<Event>
+@inject TimeProvider Clock
 
 @{
     ViewData["Title"] = "Manage My Events";
+    var now = Clock.GetLocalNow().DateTime;
 }
 
 <header class="page-heading">
     <h1>Manage My Events</h1>
     <a asp-action="Create">Create Event</a>
 </header>
+
+@if (TempData["StatusMessage"] is string statusMessage)
+{
+    <p class="status-message" role="status">@statusMessage</p>
+}
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <p class="error-message" role="alert">@errorMessage</p>
+}
 
 @if (Model.Count == 0)
 {
@@ -32,10 +43,32 @@ else
                     <dt>Capacity</dt>
                     <dd>@campusEvent.Capacity</dd>
                 </dl>
-                @if (campusEvent.Status == EventStatus.Draft)
-                {
-                    <a asp-action="Edit" asp-route-id="@campusEvent.Id" aria-label="Edit @campusEvent.Title">Edit</a>
-                }
+                <div class="event-actions">
+                    @if (campusEvent.Status is EventStatus.Published or EventStatus.Cancelled)
+                    {
+                        <a asp-action="Details" asp-route-id="@campusEvent.Id" aria-label="View Details: @campusEvent.Title">View Details</a>
+                    }
+                    @if (campusEvent.Status is EventStatus.Draft or EventStatus.Published)
+                    {
+                        <a asp-action="Edit" asp-route-id="@campusEvent.Id" aria-label="Edit @campusEvent.Title">Edit</a>
+                    }
+                    @if (campusEvent.Status == EventStatus.Draft)
+                    {
+                        <a asp-action="Delete" asp-route-id="@campusEvent.Id" aria-label="Delete Draft: @campusEvent.Title">Delete Draft</a>
+                        @if (campusEvent.StartDateTime > now)
+                        {
+                            <form class="event-action-form" asp-action="Publish" asp-route-id="@campusEvent.Id" method="post" asp-antiforgery="true">
+                                <button type="submit" aria-label="Publish @campusEvent.Title">Publish</button>
+                            </form>
+                        }
+                    }
+                    else if (campusEvent.Status == EventStatus.Published && campusEvent.StartDateTime > now)
+                    {
+                        <form class="event-action-form" asp-action="Cancel" asp-route-id="@campusEvent.Id" method="post" asp-antiforgery="true">
+                            <button type="submit" class="button-danger" aria-label="Cancel Event: @campusEvent.Title">Cancel Event</button>
+                        </form>
+                    }
+                </div>
             </li>
         }
     </ul>

@@ -117,13 +117,14 @@ public class EventsHttpTests(EventsHttpFixture fixture) : IClassFixture<EventsHt
     }
 
     [Theory]
-    [InlineData("published", HttpStatusCode.OK)]
-    [InlineData("draft", HttpStatusCode.NotFound)]
-    [InlineData("cancelled", HttpStatusCode.NotFound)]
-    [InlineData("past", HttpStatusCode.NotFound)]
-    [InlineData("starts now", HttpStatusCode.NotFound)]
-    [InlineData("missing", HttpStatusCode.NotFound)]
-    public async Task Details_KeepsExistingVisibilityRules(string example, HttpStatusCode expected)
+    [InlineData("published", HttpStatusCode.OK, "Study Skills Workshop 01")]
+    [InlineData("draft", HttpStatusCode.NotFound, null)]
+    [InlineData("cancelled", HttpStatusCode.OK, "Cancelled Study Skills")]
+    [InlineData("past", HttpStatusCode.OK, "Past Study Skills")]
+    [InlineData("starts now", HttpStatusCode.OK, "Study Skills Starts Now")]
+    [InlineData("missing", HttpStatusCode.NotFound, null)]
+    public async Task Details_DisplaysPublicEventsAndReportsCancellation(
+        string example, HttpStatusCode expected, string? title)
     {
         using var response = await fixture.Client.GetAsync($"/Events/Details/{fixture.DetailIds[example]}");
 
@@ -131,9 +132,18 @@ public class EventsHttpTests(EventsHttpFixture fixture) : IClassFixture<EventsHt
         if (expected == HttpStatusCode.OK)
         {
             var html = await response.Content.ReadAsStringAsync();
-            Assert.Contains("<h1>Study Skills Workshop 01</h1>", html);
+            Assert.Contains($"<h1>{title}</h1>", html);
             Assert.Contains("Academic", html);
             Assert.Contains("Campus Events Office", html);
+            const string cancellationNotice = "role=\"status\">This Event has been cancelled.</p>";
+            if (example == "cancelled")
+            {
+                Assert.Contains(cancellationNotice, html);
+            }
+            else
+            {
+                Assert.DoesNotContain(cancellationNotice, html);
+            }
         }
     }
 

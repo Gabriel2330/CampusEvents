@@ -1,10 +1,11 @@
 @model CampusEvents.ViewModels.EventInputModel
 
 @{
-    ViewData["Title"] = "Edit Draft Event";
+    ViewData["Title"] = "Edit Event";
 }
 
-<h1>Edit Draft Event</h1>
+<h1>Edit Event</h1>
+<p>Use this form to update an owned Draft or Published Event.</p>
 <form class="event-form" asp-action="Edit" asp-route-id="@(ViewContext.RouteData.Values["id"])" method="post" asp-antiforgery="true">
     <partial name="_EventFields" model="Model" />
     <div class="event-filter-actions">
