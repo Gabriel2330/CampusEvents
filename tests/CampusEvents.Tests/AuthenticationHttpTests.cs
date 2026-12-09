@@ -423,7 +423,7 @@ public class AuthenticationHttpTests(AuthenticationHttpFixture fixture)
     internal static string NewEmail() => $"participant-{Guid.NewGuid():N}@example.test";
 }
 
-public class AuthenticationHttpFixture : IAsyncLifetime
+public class AuthenticationHttpFixture : IAsyncLifetime, IAsyncDisposable
 {
     public const string AdministratorEmail = "admin@campus.local";
     public const string OrganizerEmail = "organizer@campus.local";
@@ -435,7 +435,9 @@ public class AuthenticationHttpFixture : IAsyncLifetime
     public int PublicEventId { get; private set; }
     public IServiceProvider Services => factory!.Services;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => InitializeAsync(null);
+
+    internal async Task InitializeAsync(Action<IServiceCollection>? configureTestServices)
     {
         database = await IsolatedSqlServerDatabase.CreateAsync();
         var connectionString = database.Context.Database.GetConnectionString();
@@ -458,6 +460,7 @@ public class AuthenticationHttpFixture : IAsyncLifetime
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddControllersWithViews().AddApplicationPart(typeof(AuthorizationProbeController).Assembly);
+                configureTestServices?.Invoke(services);
             });
         });
 
@@ -477,6 +480,8 @@ public class AuthenticationHttpFixture : IAsyncLifetime
         BaseAddress = new Uri("https://localhost"),
         AllowAutoRedirect = false
     });
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(DisposeAsync());
 
     public async Task DisposeAsync()
     {

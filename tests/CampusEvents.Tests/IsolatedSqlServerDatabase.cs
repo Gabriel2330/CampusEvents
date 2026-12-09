@@ -1,6 +1,8 @@
 using CampusEvents.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using System.Data.Common;
 
 namespace CampusEvents.Tests;
@@ -18,7 +20,7 @@ internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
     public ApplicationDbContext Context { get; }
     public string DatabaseName => databaseName;
 
-    public static async Task<IsolatedSqlServerDatabase> CreateAsync()
+    public static async Task<IsolatedSqlServerDatabase> CreateAsync(string? targetMigration = null)
     {
         const string prefix = "CemsL02Test_";
         var databaseId = Guid.NewGuid();
@@ -50,7 +52,7 @@ internal sealed class IsolatedSqlServerDatabase : IAsyncDisposable
             try
             {
                 await database.VerifyDatabaseAsync();
-                await database.Context.Database.MigrateAsync();
+                await database.Context.GetService<IMigrator>().MigrateAsync(targetMigration);
             }
             finally
             {

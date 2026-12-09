@@ -202,3 +202,21 @@ SQL Server and browser evidence includes one successful last-seat attempt, both 
 The December 9, 2026 build completed with zero errors and warnings. The isolated SQL Server suite passed **157 tests**, with zero failures and skips. It retains all 156 previous cases and adds an anonymous Mine request that redirects to Login with the original return URL.
 
 The Edge audit follow-up captured the two owner-scoped My Registrations lists, checked the seven retained Edit fields and category options after a refused capacity reduction, and compared SQL before and after a valid Published edit. At 1366 and 320 px, keyboard-only navigation opened Mine and activated Cancel with visible focus and one persisted row removed per action. Spoken screen-reader feedback remains unverified. [Audit follow-up and captures](docs/lesson-07/verification.md#audit-follow-up)
+
+## Lesson 08 — Organizer Oversight and Administrator Workflows
+
+- **Organizer Events** links to the read-only registration list for every owned Event status. The list shows current names, contact emails, registration times, and capacity. An account with both Organizer and Administrator access may also read a foreign Event's list.
+- **Administration** gives Administrators a paged all-Event list, cancellation of future Published Events, Organizer access management for existing accounts, and Category management. The Event list displays current registration totals. After an Organizer membership change, sign out and back in to verify the new permissions.
+- Category names are required, trimmed on save, and limited to 100 characters. SQL Server enforces case-insensitive uniqueness and rejects deletion while an Event references the Category.
+
+For an isolated setup, configure the existing connection and seed keys for a disposable catalog. Before applying `EnforceCategoryNameUniqueness` to a catalog with data, check for names that collide after trimming under `SQL_Latin1_General_CP1_CI_AS` and for names with `DATALENGTH(Name) / 2 > 100`. Review Category IDs and Event references before resolving conflicts. The migration aborts on either condition. It then trims historical surrounding SQL spaces while preserving IDs and references. The schema downgrade retains those canonical names. Run the existing EF database update command only after verifying the target catalog.
+
+The cumulative isolated SQL Server suite passed **187 cases**, including all 179 cases from the first Lesson 08 implementation. To reproduce the Edge walkthrough on Windows, install Microsoft Edge, Node.js with built-in WebSocket support, the .NET SDK, the EF tool, and `sqlcmd`. Run the script from the repository root with an Integrated Security login allowed to create and drop disposable catalogs:
+
+```powershell
+& .\docs\lesson-08\edge\run.ps1 -SqlServer 'localhost\SQLEXPRESS'
+```
+
+The runner publishes into a temporary directory, starts a loopback host with disposable accounts, and drops the GUID-named catalog it created. Supply `-EdgePath` if Edge is installed elsewhere.
+
+[Lesson 08 verification and guided exercises](docs/lesson-08/verification.md) · [Traceability](RTM.MD#lesson-08-evidence)

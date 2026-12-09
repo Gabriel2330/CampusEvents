@@ -118,6 +118,36 @@ public class EventsController(
 
     [HttpGet]
     [Authorize(Roles = RoleNames.Organizer)]
+    public async Task<IActionResult> Registrations([FromRoute] int id, CancellationToken cancellationToken = default)
+    {
+        var organizer = await userManager.GetUserAsync(User);
+        if (organizer is null)
+        {
+            return Challenge();
+        }
+
+        var isAdministrator = User.IsInRole(RoleNames.Administrator);
+        var model = await db.Events
+            .AsNoTracking()
+            .Where(campusEvent => campusEvent.Id == id &&
+                (campusEvent.OrganizerId == organizer.Id || isAdministrator))
+            .Select(campusEvent => new OrganizerRegistrationViewModel(
+                campusEvent.Id,
+                campusEvent.Title,
+                campusEvent.Capacity,
+                campusEvent.Registrations
+                    .OrderBy(row => row.CreatedAt)
+                    .ThenBy(row => row.Id)
+                    .Select(row => new OrganizerRegistrationParticipantViewModel(
+                        row.User.DisplayName, row.User.Email ?? string.Empty, row.CreatedAt))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return model is null ? EventNotFound() : View(model);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = RoleNames.Organizer)]
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
         var model = new EventInputModel();

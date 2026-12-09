@@ -6,4 +6,4 @@
 
 <h1 class="error-heading">Invalid page size</h1>
 <p>@Model.Message</p>
-<a asp-controller="Events" asp-action="Index">Return to Events</a>
+<a asp-controller="@Model.ReturnController" asp-action="@Model.ReturnAction">@Model.ReturnLabel</a>

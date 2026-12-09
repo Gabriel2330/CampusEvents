@@ -26,6 +26,10 @@
                     {
                         <li><a asp-area="" asp-controller="Events" asp-action="Manage">Organizer Events</a></li>
                     }
+                    @if (User.IsInRole(RoleNames.Administrator))
+                    {
+                        <li><a asp-controller="Admin" asp-action="Index">Administration</a></li>
+                    }
                     <li class="site-identity">
                         <span>Signed in as @User.Identity.Name</span>
                         @if (User.IsInRole(RoleNames.Administrator))

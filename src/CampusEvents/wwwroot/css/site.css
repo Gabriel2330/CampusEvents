@@ -271,6 +271,7 @@ a {
   margin: 0;
 }
 
+.management-list,
 .event-management-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
@@ -280,11 +281,17 @@ a {
   list-style: none;
 }
 
+.management-card,
 .event-management-item {
   padding: 1.25rem;
   border: 1px solid #d6dfe8;
   border-radius: 0.75rem;
   background: #f7faff;
+}
+
+.management-card h2,
+.event-management-item h3 {
+  margin-block-start: 0;
 }
 
 .registration-list {
@@ -341,7 +348,12 @@ a {
   margin: 0;
 }
 
-.event-action-form button {
+.event-action-form button,
+.button-primary,
+.button-secondary,
+.button-danger {
+  display: inline-flex;
+  align-items: center;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid #075a9c;
@@ -349,9 +361,16 @@ a {
   background: #075a9c;
   color: #fff;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
+.button-secondary {
+  color: #075a9c;
+  background: #fff;
+}
+
+.button-danger,
 .event-action-form .button-danger {
   border-color: #8b2020;
   background: #8b2020;

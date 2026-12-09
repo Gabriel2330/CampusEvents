@@ -44,6 +44,8 @@ else
                     <dd>@campusEvent.Capacity</dd>
                 </dl>
                 <div class="event-actions">
+                    <a asp-action="Registrations" asp-route-id="@campusEvent.Id" class="button-secondary"
+                       aria-label="View Registrations: @campusEvent.Title">View Registrations</a>
                     @if (campusEvent.Status is EventStatus.Published or EventStatus.Cancelled)
                     {
                         <a asp-action="Details" asp-route-id="@campusEvent.Id" aria-label="View Details: @campusEvent.Title">View Details</a>
