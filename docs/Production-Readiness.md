@@ -45,3 +45,14 @@ CEMS Administrator and Organizer are application privileges. Approval for role g
 | OPS-RECOVERY | Isolated SQL outage and recovery rehearsed against published Release. [Recovery procedure](Recovery-and-Incident-Response.md) available. DBA and institutional owners must confirm backup/restore access, RPO/RTO and privacy decisions. |
 
 Production promotion awaits the host, operator approvals, deployment procedure and live evidence.
+
+## Lesson 10 - Azure deployment status
+
+- Azure CLI installed successfully.
+- University account authenticated successfully.
+- Azure for Students subscription is pending Microsoft review.
+- Azure deployment workflow merged into the main branch.
+- Cloud resource provisioning is blocked until an active subscription becomes available.
+- Live deployment, smoke testing, and production verification remain pending.
+
+Deployment status: BLOCKED - Azure subscription pending approval.
