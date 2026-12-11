@@ -58,4 +58,4 @@ Production promotion awaits the host, operator approvals, deployment procedure a
 - The GitHub identity has Website Contributor on this Web App, with federation restricted to the immutable `main` subject. The Actions variables and identifiers are configured. Keep the deployment switch disabled until the production prerequisites are verified.
 - Live deployment, smoke testing, and production verification remain pending.
 
-Deployment status: PARTIAL. The host and schema are ready for further production verification. The first Administrator, campus time policy and application acceptance remain open. The unused Brazil South Linux F1 plan has no sites and is outside the active hosting path.
+Deployment status: PARTIAL. Production uses the proposed `America/Puerto_Rico` application zone. The SRS specifies one course-environment zone and does not name one. Institutional confirmation remains pending. The authorized Administrator bootstrap uses the operator-only Identity command documented in the [SOP](Operations-SOP.md). Live acceptance remains open. The unused Brazil South Linux F1 plan has no sites and is outside the active hosting path.
