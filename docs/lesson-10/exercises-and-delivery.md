@@ -9,7 +9,7 @@
 | Automated | Approved Bicep workflow | Separate approved migration job | GitHub Actions promotes after CI and schema verification | Pipeline checks and operator acceptance | Repeatable desired state and release gates | Requires provider validation, separate identities and recovery review |
 | AI-assisted | Operator authorizes reviewed IaC written with agent assistance | Approved migration job | GitHub Actions runs reviewed changes | Operator verifies actual runs and live behavior | Agent can help diagnose failures and revise code | Generated changes require review and execution evidence |
 
-Typing an Azure CLI command makes the operator responsible for executing that step. A pipeline executes declared steps and stops promotion when required dependencies fail. The planned delivery path is hybrid. Cloud deployment remains unverified.
+Typing an Azure CLI command makes the operator responsible for executing that step. A pipeline executes declared steps and stops promotion when required dependencies fail. The [verified delivery path](live-release.md) is hybrid.
 
 ## Blocked release and infrastructure review
 

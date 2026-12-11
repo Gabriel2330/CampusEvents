@@ -236,4 +236,4 @@ Follow the [Release procedure](docs/Operations-SOP.md) to build, test, publish a
 
 ## Lesson 10 — Azure delivery
 
-See the [Lesson 10 exercises and Capstone delivery checklist](docs/lesson-10/exercises-and-delivery.md) and [Azure status](docs/Production-Readiness.md#lesson-10---azure-deployment-status). The Windows F1 host and instructor-approved SQL Basic database are provisioned. The working application URL will be recorded after live verification.
+Open the [deployed CampusEvents catalog](https://campusevents-g2330.azurewebsites.net/Events). See the [verified release and use cases](docs/lesson-10/live-release.md), [deployment SOP](docs/Operations-SOP.md), and [Capstone delivery checklist](docs/lesson-10/exercises-and-delivery.md).
