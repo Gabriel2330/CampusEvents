@@ -6,6 +6,14 @@ The application operator records the UTC time, request reference, artifact diges
 
 If recovery requires a restore, the DBA identifies the last usable backup and log chain, validates the media and key access, and restores to a separately named authorized catalog. Verify the restore point, Event records, current registrations and counts, Identity users and role memberships, Category references and migration history. Compare samples against the agreed recovery point. Obtain the operator's recovery decision before redirecting traffic. RPO and RTO require institutional approval. An earlier binary can address a compatible application regression. A restore or point-in-time recovery is needed when data must be recovered.
 
+### Azure SQL Basic recovery review
+
+On December 11, 2026, Azure reported `cemsdb` online in Spain Central with local backup redundancy, seven days of point-in-time retention, earliest available restore point `2026-12-11T04:36:54Z`, and no configured long-term retention. The earliest point advances with the retention window.
+
+For an incident, pause application promotion, identify the last clean UTC point within the actual retention window, and review the cost and target with the DBA. After separate authorization, use Azure SQL Point-in-time restore on the same logical server with a new isolated database name. Keep `cemsdb` and its connection settings intact while validating the restored schema, Identity roles, Event and Registration data and counts. Authorize a cutover separately. For a binary regression, verify the previous ZIP's SHA-256 and schema compatibility before deploying it. Replacing a ZIP leaves the SQL schema and data in place.
+
+The backup policy and available window were verified. An Azure restore was not executed because it creates a separate potentially billable database. The isolated SQL outage/recovery rehearsal remains in [Lesson 09](lesson-09/closeout.md). Formal recovery objectives need institutional approval. [Microsoft restore procedure](https://learn.microsoft.com/en-us/azure/azure-sql/database/recovery-using-backups?view=azuresql) · [Backup limitations](https://learn.microsoft.com/en-us/azure/azure-sql/database/automated-backups-overview?view=azuresql)
+
 ## Compromised Administrator exercise
 
 This timeline is a tabletop script with proposed responsibilities. Institutional named contacts, approvals and retention decisions are pending.

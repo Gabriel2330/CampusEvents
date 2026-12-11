@@ -6,7 +6,7 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 
 | Path | Contents |
 | --- | --- |
-| `CampusEvents.slnx` | Solution containing the web app and test project |
+| `CampusEvents.slnx` | Web app, test project and operator-only Identity bootstrap tool |
 | `dotnet-tools.json` | Local manifest for `dotnet-ef` |
 | `src/CampusEvents/` | ASP.NET Core MVC web app, startup configuration, and launch profiles |
 | `src/CampusEvents/Controllers/` | Catalog, account, participant, Organizer and Administrator workflows |
@@ -30,18 +30,21 @@ CampusEvents is the Campus Events Management System (CEMS) project for COMP2052.
 
 ## Requirements
 
-- Git to work with the `lesson-09` branch.
-- .NET SDK 10.0.400 matches the CI baseline. Both projects target `net10.0`. Run `dotnet --version` to check the active SDK.
-- The EF Core SQL Server and Design packages, the Identity EF Core package, and the local `dotnet-ef` tool use version `10.0.13`. The test project uses `Microsoft.Extensions.TimeProvider.Testing` version `10.0.0`.
+- Git. The public repository defaults to `main` and retains the academic branches.
+- .NET SDK 10.0.400 matches the CI baseline. The solution targets `net10.0`. Run `dotnet --version` to check the active SDK.
+- EF Core SQL Server and Design and `dotnet-ef` use `10.0.13`. ASP.NET Core Identity EF Core uses `10.0.16`.
 - A running SQL Server Express instance and a Windows account with access to create the local development database and its schema. Lesson 02 was verified against SQL Server 2025 Express at `localhost\SQLEXPRESS`.
 
 ## Run locally
 
-Run the following commands from the root of the local repository in PowerShell.
+Clone the public repository and run the following commands in PowerShell.
 
 ```powershell
-git switch lesson-09
+git clone https://github.com/Gabriel2330/CampusEvents.git
+Set-Location CampusEvents
 dotnet restore CampusEvents.slnx
+dotnet build CampusEvents.slnx -c Release --no-restore
+dotnet test CampusEvents.slnx -c Release --no-build --no-restore
 dotnet tool restore
 ```
 
@@ -237,3 +240,5 @@ Follow the [Release procedure](docs/Operations-SOP.md) to build, test, publish a
 ## Lesson 10 — Azure delivery
 
 Open the [deployed CampusEvents catalog](https://campusevents-g2330.azurewebsites.net/Events). See the [verified release and use cases](docs/lesson-10/live-release.md), [deployment SOP](docs/Operations-SOP.md), and [Capstone delivery checklist](docs/lesson-10/exercises-and-delivery.md).
+
+Submit changes through a PR to protected `main`. After the required CI passes, merge the reviewed change. `CEMS Azure Deploy` invokes the same CI, verifies the ZIP checksum, signs in through OIDC and checks the HTTPS catalog after promotion. Operators preparing a new host or schema must complete the [SOP release gate](docs/Operations-SOP.md#azure-free-tier-release-gate) first. The [rubric closeout](docs/lesson-10/capstone-closeout.md) records delivery status and remaining approvals.
