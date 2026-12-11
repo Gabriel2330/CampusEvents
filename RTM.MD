@@ -230,3 +230,6 @@ The [production-readiness register](docs/Production-Readiness.md) records operat
 [Final local observations, screenshots, test outcomes and outstanding controls](docs/lesson-09/closeout.md).
 
 [Remote CI observations and failure-gate plan](docs/lesson-09/remote-ci.md).
+## Lesson 10 delivery evidence
+
+AC-010 has a local Release run with 207 passing relational and HTTP tests. The CI artifact for the ultimately deployed commit remains to be recorded. AC-012 remains partial. The HTTPS host was provisioned, but Azure rejected the free SQL database and the application has not been promoted. UC-001–UC-008 and host-dependent checks remain unverified on Azure. AC-013 is partial pending the verified deployment procedure and working URL. See [Production Readiness](docs/Production-Readiness.md) and the [Capstone checklist](docs/lesson-10/exercises-and-delivery.md).

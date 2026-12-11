@@ -45,3 +45,15 @@ CEMS Administrator and Organizer are application privileges. Approval for role g
 | OPS-RECOVERY | Isolated SQL outage and recovery rehearsed against published Release. [Recovery procedure](Recovery-and-Incident-Response.md) available. DBA and institutional owners must confirm backup/restore access, RPO/RTO and privacy decisions. |
 
 Production promotion awaits the host, operator approvals, deployment procedure and live evidence.
+
+## Lesson 10 - Azure deployment status
+
+- Azure CLI installed successfully.
+- University account authenticated successfully.
+- Azure CLI confirmed that Azure for Students is enabled.
+- Azure deployment workflow merged into the main branch.
+- The subscription's allowed deployment regions are Spain Central, Brazil South, North Central US, West US 2, and Canada Central. Spain Central has a Windows Free F1 plan and a .NET 10 Web App with HTTPS Only. The Web App has not received CampusEvents.
+- Azure returned `ProvisioningDisabled` during the Spain Central deployment containing the Azure SQL free database. The reviewed deployment preview declared `useFreeLimit: true`, `AutoPause`, and local backup storage. The SQL configuration and schema have not been verified on a live database. No paid fallback was requested.
+- Live deployment, smoke testing, and production verification remain pending.
+
+Deployment status: PARTIAL. Keep the deployment gate closed pending a verified free database, migrations, runtime permissions, and production configuration. Obtain the course-approved production Administrator bootstrap and campus time policy before live acceptance.
