@@ -28,3 +28,8 @@ Check each command's exit code before proceeding. Record the full source SHA and
 Approval, host, deployment workflow and live acceptance are pending. See [Production readiness](Production-Readiness.md) and [Recovery and incident response](Recovery-and-Incident-Response.md).
 
 The current local candidate is recorded in the [final closeout evidence](lesson-09/closeout.md#assets-and-package). Local migration head `20261209162659_EnforceCategoryNameUniqueness`. The published binary passed loopback signup, sign-in, registration, cancellation, separate process restarts, static asset revalidation and an isolated SQL outage and recovery. The earlier package digest in the execution history refers to the prior candidate.
+## Azure free-tier release gate
+
+Verify the actual Windows F1 plan, HTTPS Only, and the database's `useFreeLimit=true`, `freeLimitExhaustionBehavior=AutoPause`, and local backup redundancy before using the environment. If the provider rejects the free database, leave promotion disabled and seek an approved no-cost accommodation.
+
+For the hybrid path, review an idempotent script for the tested commit. Confirm the target and recovery point, allow only the verified migration operator's IP temporarily, apply with the migration identity, and record the migration history. Remove the temporary firewall rule even after failure. Allow the Web App's current outbound addresses and verify its contained runtime user can do required DML and cannot alter schema. Store the runtime connection in App Service. Enable promotion only after the schema, permissions, host controls and approved bootstrap procedure are verified. Record the deployed commit, ZIP digest and live results.
