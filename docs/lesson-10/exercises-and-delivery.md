@@ -19,9 +19,9 @@ Three controls to review in the lesson's candidate Bicep and workflow are the Wi
 
 ## Recovery rehearsal checklist
 
-1. Identify the previous tested ZIP, commit and inner SHA-256. Confirm it matches the recorded artifact before reuse.
+1. Use the [live release inventory](live-release.md) to identify the preceding `ccb57ce` ZIP and inner SHA-256. Confirm it matches the recorded digest before reuse.
 2. Check the deployed database and `__EFMigrationsHistory`. Have the migration owner verify that the previous binary is compatible with the current schema.
-3. Confirm the approved backup or recovery point and the owner responsible for restoring it. Azure SQL free tier does not support restoring directly to another free-tier database. If the restore would incur charges, record it as blocked.
+3. Confirm the approved backup or recovery point and the owner responsible for restoring it. Review the [Azure Basic restore limits and authorization](../Recovery-and-Incident-Response.md#azure-sql-basic-recovery-review) before creating a target.
 4. Rehearse in an authorized isolated environment. Verify the catalog, authentication, a persisted registration and capacity. Record what ran and the result. Replacing the ZIP leaves the database schema unchanged.
 
 Lesson 09 recorded local SQL outage and recovery. Cloud recovery remains unexecuted.
