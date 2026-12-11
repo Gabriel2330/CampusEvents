@@ -4,20 +4,48 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      verify_azure_identity:
+        description: Verify OIDC and read the target Web App without deploying
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   ci:
+    if: github.event_name != 'workflow_dispatch' || !inputs.verify_azure_identity
     uses: ./.github/workflows/cems-ci.yml
     permissions:
       contents: read
 
+  verify-azure-identity:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.verify_azure_identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify access to the HTTPS-only Web App
+        shell: bash
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          WEB_APP: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          set -euo pipefail
+          [[ "$(az webapp show --resource-group "$RESOURCE_GROUP" --name "$WEB_APP" --query httpsOnly -o tsv)" == true ]]
+
   deploy:
     name: Deploy tested Release ZIP
     needs: ci
-    if: github.ref == 'refs/heads/main' && vars.AZURE_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.AZURE_DEPLOY_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.verify_azure_identity)
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

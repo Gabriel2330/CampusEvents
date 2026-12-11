@@ -236,4 +236,4 @@ Follow the [Release procedure](docs/Operations-SOP.md) to build, test, publish a
 
 ## Lesson 10 — Azure delivery
 
-See the [Lesson 10 exercises and Capstone delivery checklist](docs/lesson-10/exercises-and-delivery.md) and [Azure status](docs/Production-Readiness.md#lesson-10---azure-deployment-status). The provisioned host is awaiting the database and application release. The working application URL will be recorded after live verification.
+See the [Lesson 10 exercises and Capstone delivery checklist](docs/lesson-10/exercises-and-delivery.md) and [Azure status](docs/Production-Readiness.md#lesson-10---azure-deployment-status). The Windows F1 host and instructor-approved SQL Basic database are provisioned. The working application URL will be recorded after live verification.

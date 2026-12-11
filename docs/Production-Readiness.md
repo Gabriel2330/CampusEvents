@@ -53,7 +53,9 @@ Production promotion awaits the host, operator approvals, deployment procedure a
 - Azure CLI confirmed that Azure for Students is enabled.
 - Azure deployment workflow merged into the main branch.
 - The subscription's allowed deployment regions are Spain Central, Brazil South, North Central US, West US 2, and Canada Central. Spain Central has a Windows Free F1 plan and a .NET 10 Web App with HTTPS Only. The Web App has not received CampusEvents.
-- Azure returned `ProvisioningDisabled` during the Spain Central deployment containing the Azure SQL free database. The reviewed deployment preview declared `useFreeLimit: true`, `AutoPause`, and local backup storage. The SQL configuration and schema have not been verified on a live database. No paid fallback was requested.
+- Azure returned `ProvisioningDisabled` for the free SQL offer. The instructor approved using student credit for a single Azure SQL Basic database. In Spain Central the public rate was USD 0.161 per day (about USD 4.90 per average month). `cemsdb` is online on Basic with local backup redundancy. The subscription spending limit was confirmed `On`. Basic is billed provisioned capacity and has no free-quota auto-pause.
+- All four EF Core 10.0.13 migrations are present, ending in `20261209162659_EnforceCategoryNameUniqueness`. The runtime account passed table-level DML grant and no-DDL permission probes. The temporary operator firewall rule was removed. The Web App has explicit outbound-address rules.
+- The GitHub identity has Website Contributor on this Web App, with federation restricted to the immutable `main` subject. The Actions variables and identifiers are configured. Keep the deployment switch disabled until the production prerequisites are verified.
 - Live deployment, smoke testing, and production verification remain pending.
 
-Deployment status: PARTIAL. Keep the deployment gate closed pending a verified free database, migrations, runtime permissions, and production configuration. Obtain the course-approved production Administrator bootstrap and campus time policy before live acceptance.
+Deployment status: PARTIAL. The host and schema are ready for further production verification. The first Administrator, campus time policy and application acceptance remain open. The unused Brazil South Linux F1 plan has no sites and is outside the active hosting path.
