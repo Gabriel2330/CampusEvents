@@ -39,3 +39,5 @@ With Windows `sqlcmd`, use encryption with certificate validation and `-I` to en
 ### First production Administrator
 
 After reviewing the target and migration history, an authorized operator on a temporarily allowlisted workstation runs `dotnet run --project tools/CampusEvents.Bootstrap -c Release -- <sql-host> <administrator-email>`. Supply `CEMS_BOOTSTRAP_CONNECTION` and `CEMS_BOOTSTRAP_PASSWORD` only to that operator process using private credentials. The tool requires TLS with certificate validation, the `cemsdb` catalog and the expected Azure SQL host. It uses Identity to create the roles and a new Administrator in a transaction, and refuses to promote an existing account or create another Administrator. The tool is outside the deployed web project. Clear the temporary inputs and firewall rule after execution. Keep the Administrator credential in operator custody.
+
+The [Azure release record](lesson-10/live-release.md) shows the first accepted release, run, artifact digest and restart verification.

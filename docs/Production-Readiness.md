@@ -44,7 +44,7 @@ CEMS Administrator and Organizer are application privileges. Approval for role g
 | OPS-SUPPLY | The dated restore, advisory review and SHA-256 candidate are recorded in [Project traceability](Project1-Traceability.md). Repeat the audit for the reviewed CI revision before promotion. |
 | OPS-RECOVERY | Isolated SQL outage and recovery rehearsed against published Release. [Recovery procedure](Recovery-and-Incident-Response.md) available. DBA and institutional owners must confirm backup/restore access, RPO/RTO and privacy decisions. |
 
-Production promotion awaits the host, operator approvals, deployment procedure and live evidence.
+The hosted release and its open operational controls are recorded below.
 
 ## Lesson 10 - Azure deployment status
 
@@ -52,10 +52,10 @@ Production promotion awaits the host, operator approvals, deployment procedure a
 - University account authenticated successfully.
 - Azure CLI confirmed that Azure for Students is enabled.
 - Azure deployment workflow merged into the main branch.
-- The subscription's allowed deployment regions are Spain Central, Brazil South, North Central US, West US 2, and Canada Central. Spain Central has a Windows Free F1 plan and a .NET 10 Web App with HTTPS Only. The Web App has not received CampusEvents.
+- The subscription's allowed deployment regions are Spain Central, Brazil South, North Central US, West US 2, and Canada Central. Spain Central hosts CampusEvents on Windows Free F1 and .NET 10 with HTTPS Only.
 - Azure returned `ProvisioningDisabled` for the free SQL offer. The instructor approved using student credit for a single Azure SQL Basic database. In Spain Central the public rate was USD 0.161 per day (about USD 4.90 per average month). `cemsdb` is online on Basic with local backup redundancy. The subscription spending limit was confirmed `On`. Basic is billed provisioned capacity and has no free-quota auto-pause.
 - All four EF Core 10.0.13 migrations are present, ending in `20261209162659_EnforceCategoryNameUniqueness`. The runtime account passed table-level DML grant and no-DDL permission probes. The temporary operator firewall rule was removed. The Web App has explicit outbound-address rules.
-- The GitHub identity has Website Contributor on this Web App, with federation restricted to the immutable `main` subject. The Actions variables and identifiers are configured. Keep the deployment switch disabled until the production prerequisites are verified.
-- Live deployment, smoke testing, and production verification remain pending.
+- The GitHub identity has Website Contributor on this Web App, with federation restricted to the immutable `main` subject. OIDC, ZIP integrity and HTTPS passed in the [production deployment](https://github.com/Gabriel2330/CampusEvents/actions/runs/48712373203).
+- The [live release record](lesson-10/live-release.md) captures smoke testing, the hosted workflows and restart continuity.
 
-Deployment status: PARTIAL. Production uses the proposed `America/Puerto_Rico` application zone. The SRS specifies one course-environment zone and does not name one. Institutional confirmation remains pending. The authorized Administrator bootstrap uses the operator-only Identity command documented in the [SOP](Operations-SOP.md). Live acceptance remains open. The unused Brazil South Linux F1 plan has no sites and is outside the active hosting path.
+Deployment status: live. Production uses the proposed `America/Puerto_Rico` application zone. The SRS specifies one course-environment zone and does not name one. Institutional confirmation remains pending. The authorized Administrator bootstrap used the operator-only Identity command documented in the [SOP](Operations-SOP.md). The unused Brazil South Linux F1 plan has no sites and is outside the active hosting path.
